@@ -1,0 +1,16 @@
+.DS_Store
+**/.DS_Store
+
+# Xcode user and build data
+**/xcuserdata/
+DerivedData/
+*.xcuserstate
+
+# Android generated and local data
+android/.gradle/
+android/.kotlin/
+android/.idea/
+android/**/build/
+android/local.properties
+android/release.jks
+android/app/release/

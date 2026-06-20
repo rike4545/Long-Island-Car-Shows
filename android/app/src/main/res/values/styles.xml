@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.LongIslandCarShow" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">@font/barlow_condensed_regular</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">@color/deep_green</item>
+        <item name="android:statusBarColor">@color/racing_green</item>
+    </style>
+</resources>
