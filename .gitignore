@@ -6,6 +6,9 @@
 DerivedData/
 *.xcuserstate
 
+# Claude Code machine-local settings
+.claude/settings.local.json
+
 # Android generated and local data
 android/.gradle/
 android/.kotlin/

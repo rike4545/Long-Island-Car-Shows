@@ -1,6 +1,7 @@
 import Combine
 import AVFoundation
 import CoreImage.CIFilterBuiltins
+import CoreLocation
 import CoreText
 import EventKit
 import ImageIO
@@ -124,6 +125,127 @@ enum AppTheme {
             ? UIColor(red: 0.929, green: 0.918, blue: 0.863, alpha: 1)   // cream
             : UIColor(red: 0.047, green: 0.122, blue: 0.078, alpha: 1)   // racing green
     })
+
+    /// Accent text and glyphs that sit on a card surface.
+    ///
+    /// `brandRed`/`brandRedDark` are fixed dark greens. They're right as *backgrounds*
+    /// in either theme, but used as a foreground they all but vanish on dark-mode
+    /// surfaces — the Share button rendered deep green on dark green at roughly 1.2:1,
+    /// far under the 4.5:1 WCAG AA floor. This flips to chrome gold on dark (about
+    /// 6.7:1) and stays deep green on light (about 13.6:1).
+    ///
+    /// Not for use over `brandGold` or white fills, which stay light in both themes —
+    /// those keep `brandRedDark`.
+    static let accentInk = Color(uiColor: UIColor { t in
+        t.userInterfaceStyle == .dark
+            ? UIColor(red: 0.722, green: 0.663, blue: 0.416, alpha: 1)   // chrome gold
+            : UIColor(red: 0.027, green: 0.078, blue: 0.047, alpha: 1)   // deep green
+    })
+
+    /// Chrome surface the tab bar and pickers sit on, per theme.
+    static func chromeBackground(for traits: UITraitCollection) -> UIColor {
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.075, green: 0.098, blue: 0.082, alpha: 1)
+            : .white
+    }
+
+    /// The nav bar is racing green in both themes, so a dark accent would put the
+    /// back button green-on-green.
+    static func navigationTint(for accent: Color) -> Color {
+        Color(uiColor: UIColor { traits in
+            legible(UIColor(accent), on: UIColor(brandRed), in: traits)
+        })
+    }
+
+    /// The accent, kept legible against the chrome behind a *selected* control.
+    ///
+    /// The accent is the user's brand choice, so this **adjusts** it rather than
+    /// replacing it: hue and saturation are preserved and only brightness moves,
+    /// far enough to clear the contrast floor. Signal Red stays red, just a red you
+    /// can see. Swapping in a different colour entirely — which is what an earlier
+    /// pass did — reads as the picker being broken.
+    static func selectionTint(for accent: Color) -> Color {
+        Color(uiColor: UIColor { traits in
+            legible(UIColor(accent), on: chromeBackground(for: traits), in: traits)
+        })
+    }
+
+    /// Ink for text drawn on top of `fill` — whichever of the brand's two inks reads
+    /// better against it.
+    static func onSelectionColor(for fill: Color) -> Color {
+        Color(uiColor: UIColor { traits in
+            let resolvedFill = UIColor(selectionTint(for: fill)).resolvedColor(with: traits)
+            let deepGreen = UIColor(brandRedDark)
+            let cream = UIColor(red: 0.929, green: 0.918, blue: 0.863, alpha: 1)
+
+            return contrastRatio(deepGreen, resolvedFill, in: traits)
+                >= contrastRatio(cream, resolvedFill, in: traits) ? deepGreen : cream
+        })
+    }
+
+    /// Nudges `color` toward the readable end until it clears `minimumRatio` against
+    /// `background`, holding its hue so the brand identity survives the correction.
+    static func legible(
+        _ color: UIColor,
+        on background: UIColor,
+        in traits: UITraitCollection,
+        minimumRatio: CGFloat = 4.5
+    ) -> UIColor {
+        let resolved = color.resolvedColor(with: traits)
+        let resolvedBackground = background.resolvedColor(with: traits)
+        guard contrastRatio(resolved, resolvedBackground, in: traits) < minimumRatio else {
+            return resolved
+        }
+
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        guard resolved.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
+            return resolved
+        }
+
+        let needsLightening = relativeLuminance(resolvedBackground) < 0.5
+
+        for step in 1...20 {
+            let delta = CGFloat(step) * 0.05
+            let candidate = UIColor(
+                hue: hue,
+                // Easing saturation off as it brightens keeps very saturated hues
+                // from clipping to a flat, neon slab.
+                saturation: needsLightening ? max(0, saturation - delta * 0.3) : saturation,
+                brightness: needsLightening ? min(1, brightness + delta) : max(0, brightness - delta),
+                alpha: alpha
+            )
+            if contrastRatio(candidate, resolvedBackground, in: traits) >= minimumRatio {
+                return candidate
+            }
+        }
+
+        return needsLightening
+            ? UIColor(red: 0.929, green: 0.918, blue: 0.863, alpha: alpha)
+            : UIColor(brandRedDark)
+    }
+
+    /// WCAG 2.1 relative-luminance contrast. Dynamic colours are resolved in
+    /// `traits` first, which defaults to light for the fixed brand surfaces.
+    static func contrastRatio(
+        _ lhs: UIColor,
+        _ rhs: UIColor,
+        in traits: UITraitCollection = UITraitCollection(userInterfaceStyle: .light)
+    ) -> CGFloat {
+        let a = relativeLuminance(lhs.resolvedColor(with: traits))
+        let b = relativeLuminance(rhs.resolvedColor(with: traits))
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
+    private static func relativeLuminance(_ color: UIColor) -> CGFloat {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+
+        func linear(_ channel: CGFloat) -> CGFloat {
+            channel <= 0.03928 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
 
     static func heroGradient(for colorScheme: ColorScheme) -> LinearGradient {
         LinearGradient(
@@ -891,7 +1013,9 @@ struct LongIslandCarShowApp: App {
             .fontDesign(fontMode.fontDesign)
             .tracking(fontMode.extraTracking)
             .environmentObject(store)
-            .tint(accentMode.color)
+            // Brightened only when the raw accent would be unreadable on the current
+            // theme — the hue the user picked is always what they get.
+            .tint(AppTheme.selectionTint(for: accentMode.color))
             .task {
                 await store.bootstrap()
             }
@@ -927,6 +1051,9 @@ struct Event: Identifiable, Codable, Hashable {
     var title: String
     var date: Date
     var rainDate: Date?
+    /// Organizer-stated running time, e.g. "8 AM to 4 PM". Optional so that events
+    /// cached by earlier builds, which have no such key, still decode.
+    var hours: String?
     var venue: String
     var address: String
     var city: String
@@ -946,8 +1073,14 @@ struct Event: Identifiable, Codable, Hashable {
     var longitude: Double?
     var photoURLs: [String]?
 
+    /// "Parkside Dr, St James, NY 11780" — the state and ZIP form one field by US
+    /// postal convention, and this string is what Maps and the geocoder receive.
     var fullAddress: String {
-        [address, city, state, zip]
+        let region = [state, zip]
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+
+        return [address, city, region]
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
     }
@@ -986,6 +1119,104 @@ struct Event: Identifiable, Codable, Hashable {
     var isUpcoming: Bool {
         Calendar.current.startOfDay(for: date) >= Calendar.current.startOfDay(for: .now)
     }
+
+    /// Listings that don't state a start time land on midnight. Rendering that as
+    /// "12:00 AM" reads as a real midnight start, so those show the date alone.
+    var startsAtStatedTime: Bool {
+        let time = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (time.hour ?? 0) != 0 || (time.minute ?? 0) != 0
+    }
+
+    func dateDisplay(style: Date.FormatStyle.DateStyle = .complete) -> String {
+        date.formatted(date: style, time: startsAtStatedTime ? .shortened : .omitted)
+    }
+
+    /// Rain dates are day-granularity on the calendar; a time would be invented.
+    var rainDateDisplay: String? {
+        rainDate?.formatted(date: .abbreviated, time: .omitted)
+    }
+
+    var hoursDisplay: String? {
+        hours?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank
+    }
+
+    /// "(516) 860-9309" rather than a raw digit run. Anything that isn't a plain
+    /// 10-digit US number is shown exactly as the organizer supplied it.
+    var contactPhoneDisplay: String {
+        let digits = contactPhone.filter(\.isNumber)
+        guard digits.count == 10 else { return contactPhone }
+        let area = digits.prefix(3)
+        let exchange = digits.dropFirst(3).prefix(3)
+        return "(\(area)) \(exchange)-\(digits.suffix(4))"
+    }
+
+    /// Fills this listing's blanks from a duplicate of the same show found in another
+    /// source. The live calendar and the curated lists each know things the other
+    /// doesn't — a phone number here, a rain date there — so the overlap is worth
+    /// keeping rather than throwing away.
+    func mergingMissingDetails(from other: Event) -> Event {
+        var merged = self
+
+        merged.rainDate = merged.rainDate ?? other.rainDate
+        merged.hours = merged.hours ?? other.hours
+        merged.latitude = merged.latitude ?? other.latitude
+        merged.longitude = merged.longitude ?? other.longitude
+        merged.weatherDetail = merged.weatherDetail ?? other.weatherDetail
+        merged.hasVendors = merged.hasVendors || other.hasVendors
+
+        for field in [
+            \Event.venue, \Event.address, \Event.state, \Event.zip,
+            \Event.contactName, \Event.contactEmail, \Event.contactPhone,
+            \Event.entryFee, \Event.showCarFee, \Event.notes, \Event.weatherSummary
+        ] {
+            if merged[keyPath: field].isEmpty {
+                merged[keyPath: field] = other[keyPath: field]
+            }
+        }
+
+        if merged.galleryPhotoURLs.isEmpty, !other.galleryPhotoURLs.isEmpty {
+            merged.photoURLs = other.photoURLs
+        }
+
+        return merged
+    }
+}
+
+/// Decides when two listings are the same show.
+///
+/// The same event reaches the app from the live Google Calendar and from the curated
+/// club lists, and the two spell the venue, street and ZIP differently — the previous
+/// signature hashed all of those, so overlapping shows appeared twice in the
+/// directory. Keying on the handful of fields every source agrees on collapses them.
+/// Start times are compared by day: sources disagree on the hour far more often than
+/// on the date.
+enum EventDeduplication {
+    static func signature(for event: Event) -> String {
+        [
+            event.type.rawValue,
+            normalized(event.title),
+            dayFormatter.string(from: event.date),
+            normalized(event.city)
+        ].joined(separator: "|")
+    }
+
+    /// Case, punctuation and "&"/"and" differences shouldn't split a match.
+    static func normalized(_ value: String) -> String {
+        value
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "&", with: "and")
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    private static let dayFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        formatter.timeZone = TimeZone(identifier: "America/New_York")
+        return formatter
+    }()
 }
 
 private struct GoogleCalendarService {
@@ -995,7 +1226,181 @@ private struct GoogleCalendarService {
     }
 }
 
-private enum GoogleCalendarParser {
+/// The structured block the intake tooling writes at the top of every calendar
+/// entry's `DESCRIPTION`:
+///
+///     Type: Car Show
+///     Venue: Museum of American Armor
+///     Location: Old Bethpage, NY
+///     Rain date: Sunday, August 9, 2026
+///     Contact phone: 5168609309
+///
+///     Open to all. Cars, music, food, trophies.
+///
+/// Promoting these lines into real `Event` fields is what lets the detail screen
+/// show a rain date, a tappable phone number and an entry fee. Keys we don't map
+/// to a field (Hours, Judging, Features, Source) stay in the notes so nothing the
+/// organizer wrote is lost.
+struct ICSDescriptionMetadata {
+    private static let promotedKeys: Set<String> = [
+        "type", "venue", "location", "rain date", "rain dates", "hours",
+        "contact phone", "organizer phone", "contact email", "contact name",
+        "admission", "entry fee", "show car fee", "vendors", "website/source"
+    ]
+
+    private let values: [String: String]
+
+    /// The description with the promoted metadata lines removed.
+    let notes: String
+
+    init(description: String) {
+        var values: [String: String] = [:]
+        var noteLines: [String] = []
+
+        for line in description.components(separatedBy: .newlines) {
+            guard let separator = line.firstIndex(of: ":") else {
+                noteLines.append(line)
+                continue
+            }
+
+            let key = line[..<separator]
+                .trimmingCharacters(in: .whitespaces)
+                .lowercased()
+
+            guard Self.promotedKeys.contains(key) else {
+                noteLines.append(line)
+                continue
+            }
+
+            let value = line[line.index(after: separator)...]
+                .trimmingCharacters(in: .whitespaces)
+
+            // First occurrence wins so a stray mention later can't clobber the header.
+            if !value.isEmpty, values[key] == nil {
+                values[key] = value
+            }
+        }
+
+        self.values = values
+        self.notes = Self.collapseBlankLines(noteLines)
+    }
+
+    subscript(key: String) -> String? {
+        values[key]?.nilIfBlank
+    }
+
+    /// First non-empty value among several spellings of the same field
+    /// ("Contact phone" and "Organizer phone" both appear on the calendar).
+    func first(of keys: String...) -> String? {
+        keys.lazy.compactMap { values[$0]?.nilIfBlank }.first
+    }
+
+    /// Stripping the header usually leaves a run of empty lines behind it.
+    private static func collapseBlankLines(_ lines: [String]) -> String {
+        var result: [String] = []
+        for line in lines {
+            let isBlank = line.trimmingCharacters(in: .whitespaces).isEmpty
+            if isBlank, result.last?.isEmpty ?? true { continue }
+            result.append(isBlank ? "" : line)
+        }
+        return result
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// A postal address teased out of a free-form `"venue, street, city, ST zip"` string.
+///
+/// The old parser assigned comma-separated segments positionally, which scrambled
+/// every listing carrying a street address: `"County Fairgrounds, 77 Fairground Rd,
+/// Flanders, NY"` became `city = "77 Fairground Rd"`, `state = "Flanders"`. Anchoring
+/// on the state/ZIP at the *end* of the string is what makes both the 3-segment and
+/// 4-segment forms land in the right fields.
+struct ParsedPlace: Equatable {
+    var street = ""
+    var city = ""
+    var state = ""
+    var zip = ""
+
+    private static let stateZip = try? NSRegularExpression(
+        pattern: "^([A-Za-z]{2})\\.?(?:\\s+(\\d{5}(?:-\\d{4})?))?$"
+    )
+    private static let zipOnly = try? NSRegularExpression(pattern: "^\\d{5}(?:-\\d{4})?$")
+
+    init() {}
+
+    init(location: String, knownVenue: String? = nil) {
+        var segments = location
+            .split(separator: ",", omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        guard !segments.isEmpty else { return }
+
+        // Anchor at the tail: "NY", "NY 11780" or a bare ZIP.
+        if let last = segments.last {
+            if let match = Self.firstMatch(Self.stateZip, in: last) {
+                state = Self.capture(1, of: match, in: last).uppercased()
+                zip = Self.capture(2, of: match, in: last)
+                segments.removeLast()
+            } else if Self.firstMatch(Self.zipOnly, in: last) != nil {
+                zip = last
+                segments.removeLast()
+                if let previous = segments.last, let match = Self.firstMatch(Self.stateZip, in: previous) {
+                    state = Self.capture(1, of: match, in: previous).uppercased()
+                    segments.removeLast()
+                }
+            }
+        }
+
+        if !segments.isEmpty {
+            city = segments.removeLast()
+        }
+
+        // Whatever is left is venue and/or street. Drop the venue if we already know it
+        // so the street doesn't end up repeating the venue name.
+        if let knownVenue, let first = segments.first, Self.matches(first, knownVenue) {
+            segments.removeFirst()
+        }
+
+        street = segments.joined(separator: ", ")
+    }
+
+    /// The venue name at the head of an ICS `LOCATION`, when it isn't a street address.
+    static func venueCandidate(in location: String) -> String? {
+        guard
+            let first = location
+                .split(separator: ",", omittingEmptySubsequences: true)
+                .first?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .nilIfBlank,
+            first.first?.isNumber != true
+        else {
+            return nil
+        }
+        return first
+    }
+
+    private static func matches(_ lhs: String, _ rhs: String) -> Bool {
+        lhs.compare(rhs, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
+
+    private static func firstMatch(_ regex: NSRegularExpression?, in value: String) -> NSTextCheckingResult? {
+        regex?.firstMatch(in: value, options: [], range: NSRange(value.startIndex..., in: value))
+    }
+
+    private static func capture(_ index: Int, of match: NSTextCheckingResult, in value: String) -> String {
+        guard
+            index < match.numberOfRanges,
+            let range = Range(match.range(at: index), in: value)
+        else {
+            return ""
+        }
+        return String(value[range])
+    }
+}
+
+enum GoogleCalendarParser {
     private static let allDayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -1018,6 +1423,16 @@ private enum GoogleCalendarParser {
         formatter.dateFormat = "yyyyMMdd'T'HHmmss"
         return formatter
     }()
+
+    /// Rain dates are written for humans: "Sunday, August 9, 2026" or "August 23, 2026".
+    private static let rainDateFormatters: [DateFormatter] = ["EEEE, MMMM d, yyyy", "MMMM d, yyyy"]
+        .map { format in
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(identifier: "America/New_York")
+            formatter.dateFormat = format
+            return formatter
+        }
 
     private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 
@@ -1075,8 +1490,13 @@ private enum GoogleCalendarParser {
             }
     }
 
-    private static func makeEvent(from fields: [String: String]) -> Event? {
-        let startKey = fields.keys.first(where: { $0.hasPrefix("DTSTART") })
+    static func makeEvent(from fields: [String: String]) -> Event? {
+        // A cancelled show is worse than a missing one — don't send anybody driving to it.
+        guard (fields["STATUS"] ?? "").caseInsensitiveCompare("CANCELLED") != .orderedSame else {
+            return nil
+        }
+
+        let startKey = fields.keys.first(where: { $0 == "DTSTART" || $0.hasPrefix("DTSTART;") })
         guard
             let summary = unescapedText(fields["SUMMARY"] ?? "").nilIfBlank,
             let startKey,
@@ -1086,43 +1506,49 @@ private enum GoogleCalendarParser {
         }
 
         let location = unescapedText(fields["LOCATION"] ?? "")
-        let description = unescapedText(fields["DESCRIPTION"] ?? "")
-        let url = fields["URL"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-            ?? firstURL(in: description)
+        let metadata = ICSDescriptionMetadata(description: unescapedText(fields["DESCRIPTION"] ?? ""))
+
+        let venue = metadata["venue"]
+            ?? ParsedPlace.venueCandidate(in: location)
+            ?? "Long Island Car Show Event"
+
+        // The ICS LOCATION is the richest source (venue + street + city + state + ZIP);
+        // the "Location:" metadata line fills in anything it's missing.
+        var place = ParsedPlace(location: location, knownVenue: venue)
+        let metadataPlace = ParsedPlace(location: metadata["location"] ?? "", knownVenue: venue)
+        if place.street.isEmpty { place.street = metadataPlace.street }
+        if place.city.isEmpty { place.city = metadataPlace.city }
+        if place.state.isEmpty { place.state = metadataPlace.state }
+        if place.zip.isEmpty { place.zip = metadataPlace.zip }
+        if place.state.isEmpty { place.state = "NY" }
+
+        let notes = metadata.notes
+        let url = metadata["website/source"]
+            ?? fields["URL"]?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank
+            ?? firstURL(in: notes)
             ?? AppLinks.googleCalendarEmbed.absoluteString
-
-        let locationParts = location
-            .split(separator: ",", omittingEmptySubsequences: true)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-        let venue = locationParts.first ?? "Long Island Car Show Event"
-        let address = location.nilIfBlank ?? venue
-        let city = locationParts.dropFirst().first ?? ""
-        let state = locationParts.count > 2 ? locationParts[2] : "NY"
-        let zip = locationParts.count > 3 ? locationParts[3] : ""
-        let normalizedDescription = description.replacingOccurrences(of: "\\n", with: "\n")
-        let eventType = inferEventType(summary: summary, description: normalizedDescription)
         let uid = fields["UID"] ?? "\(summary)-\(startDate.timeIntervalSince1970)"
 
         return Event(
             id: stableUUID(for: uid),
-            type: eventType,
+            type: eventType(summary: summary, metadata: metadata),
             title: summary,
             date: startDate,
-            rainDate: nil,
+            rainDate: metadata.first(of: "rain date", "rain dates").flatMap(parseRainDate),
+            hours: metadata["hours"],
             venue: venue,
-            address: address,
-            city: city,
-            state: state,
-            zip: zip,
-            contactName: "Long Island Car Show",
-            contactEmail: "",
-            contactPhone: "",
+            address: place.street,
+            city: place.city,
+            state: place.state,
+            zip: place.zip,
+            contactName: metadata["contact name"] ?? "Long Island Car Show",
+            contactEmail: metadata["contact email"] ?? "",
+            contactPhone: metadata.first(of: "contact phone", "organizer phone").map(digitsOnly) ?? "",
             websiteURL: url,
-            entryFee: "",
-            showCarFee: "",
-            hasVendors: normalizedDescription.localizedCaseInsensitiveContains("vendor"),
-            notes: normalizedDescription,
+            entryFee: metadata.first(of: "entry fee", "admission") ?? "",
+            showCarFee: metadata["show car fee"] ?? "",
+            hasVendors: mentionsVendors(metadata: metadata, notes: notes),
+            notes: notes,
             weatherSummary: "",
             weatherDetail: nil,
             latitude: nil,
@@ -1134,7 +1560,9 @@ private enum GoogleCalendarParser {
     private static func parseDate(value: String, key: String) -> Date? {
         let cleanedValue = value.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        if key.contains("VALUE=DATE") {
+        // Must be an exact match: `VALUE=DATE-TIME` also contains "VALUE=DATE", and
+        // reading a timed event as all-day silently moves it to midnight.
+        if parameter("VALUE", in: key)?.caseInsensitiveCompare("DATE") == .orderedSame {
             return allDayFormatter.date(from: cleanedValue)
         }
 
@@ -1142,28 +1570,63 @@ private enum GoogleCalendarParser {
             return utcFormatter.date(from: cleanedValue)
         }
 
-        floatingFormatter.timeZone = timeZone(from: key) ?? TimeZone(identifier: "America/New_York")
+        floatingFormatter.timeZone = parameter("TZID", in: key).flatMap(TimeZone.init(identifier:))
+            ?? TimeZone(identifier: "America/New_York")
         return floatingFormatter.date(from: cleanedValue)
     }
 
-    private static func timeZone(from key: String) -> TimeZone? {
-        guard
-            let range = key.range(of: "TZID=")
-        else {
-            return nil
+    /// Reads one parameter out of an ICS property name, e.g. `TZID` from
+    /// `DTSTART;TZID=America/New_York`.
+    private static func parameter(_ name: String, in key: String) -> String? {
+        for component in key.split(separator: ";").dropFirst() {
+            let parts = component.split(separator: "=", maxSplits: 1)
+            guard parts.count == 2, parts[0].caseInsensitiveCompare(name) == .orderedSame else { continue }
+            return String(parts[1]).trimmingCharacters(in: CharacterSet(charactersIn: "\"")).nilIfBlank
         }
-
-        let tzid = key[range.upperBound...]
-            .split(separator: ";", omittingEmptySubsequences: true)
-            .first
-            .map(String.init) ?? ""
-
-        return TimeZone(identifier: tzid)
+        return nil
     }
 
-    private static func inferEventType(summary: String, description: String) -> EventType {
-        let searchableText = "\(summary) \(description)".lowercased()
-        return searchableText.contains("cruise") ? .cruiseNight : .carShow
+    private static func parseRainDate(_ value: String) -> Date? {
+        var candidate = value.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // "June 27 and July 11, 2026" — take the first date, borrowing the trailing year.
+        if let separator = candidate.range(of: " and ", options: .caseInsensitive) {
+            let year = String(candidate.suffix(4))
+            let head = candidate[..<separator.lowerBound].trimmingCharacters(in: .whitespaces)
+            candidate = head.hasSuffix(year) ? head : "\(head), \(year)"
+        }
+
+        return rainDateFormatters.lazy.compactMap { $0.date(from: candidate) }.first
+    }
+
+    /// The calendar states the type explicitly; only guess when it doesn't.
+    /// Keyword guessing alone misfiles every show hosted by a club with "Cruisers"
+    /// in its name — 11 of them on the current calendar.
+    private static func eventType(summary: String, metadata: ICSDescriptionMetadata) -> EventType {
+        if let declared = metadata["type"].flatMap({ raw in
+            EventType.allCases.first { $0.rawValue.caseInsensitiveCompare(raw) == .orderedSame }
+        }) {
+            return declared
+        }
+
+        let text = summary.lowercased()
+        if text.contains("car show") || text.contains("swap meet") { return .carShow }
+        return text.contains("cruise") || text.contains("cars & coffee") || text.contains("cars and coffee")
+            ? .cruiseNight
+            : .carShow
+    }
+
+    /// `Vendors: Yes/No` is authoritative. Falling back to a bare "vendor" substring
+    /// search marks shows that advertise "no outside vendors" as having them.
+    static func mentionsVendors(metadata: ICSDescriptionMetadata, notes: String) -> Bool {
+        if let declared = metadata["vendors"] {
+            return !["no", "none", "n/a", "false", "0"].contains(declared.lowercased())
+        }
+        return textMentionsVendors(notes)
+    }
+
+    private static func digitsOnly(_ value: String) -> String {
+        value.filter(\.isNumber)
     }
 
     private static func firstURL(in text: String) -> String? {
@@ -1196,11 +1659,43 @@ private extension String {
 }
 
 private func unescapedText(_ value: String) -> String {
-    value
-        .replacingOccurrences(of: "\\n", with: "\n")
-        .replacingOccurrences(of: "\\,", with: ",")
-        .replacingOccurrences(of: "\\;", with: ";")
-        .replacingOccurrences(of: "\\\\", with: "\\")
+    // Walk the string once: unescaping in sequential passes lets an escaped
+    // backslash ("\\n" — a literal \ followed by n) turn into a newline.
+    var result = ""
+    result.reserveCapacity(value.count)
+
+    var isEscaped = false
+    for character in value {
+        guard isEscaped else {
+            if character == "\\" { isEscaped = true } else { result.append(character) }
+            continue
+        }
+
+        switch character {
+        case "n", "N": result.append("\n")
+        case "\\", ",", ";": result.append(character)
+        default:
+            result.append("\\")
+            result.append(character)
+        }
+        isEscaped = false
+    }
+
+    if isEscaped { result.append("\\") }
+    return result
+}
+
+/// True when free text advertises vendors, without being fooled by listings that
+/// promise the opposite ("no outside vendors", "no vendors").
+func textMentionsVendors(_ text: String) -> Bool {
+    guard text.localizedCaseInsensitiveContains("vendor") else { return false }
+
+    let negation = try? NSRegularExpression(
+        pattern: "\\b(?:no|not|without|zero)\\b(?:\\W+\\w+){0,2}\\W+vendors?\\b",
+        options: [.caseInsensitive]
+    )
+    let range = NSRange(text.startIndex..., in: text)
+    return negation?.firstMatch(in: text, options: [], range: range) == nil
 }
 
 private extension UIApplication {
@@ -1273,7 +1768,7 @@ private struct EventDayWeatherService {
                 if let cached = geocodeCache[query] {
                     e.latitude = cached.latitude
                     e.longitude = cached.longitude
-                } else if let resolved = try? await geocode(query: query) {
+                } else if let resolved = try? await geocode(for: e) {
                     geocodeCache[query] = resolved
                     e.latitude = resolved.latitude
                     e.longitude = resolved.longitude
@@ -1332,8 +1827,7 @@ private struct EventDayWeatherService {
                 coordinates = (latitude, longitude)
             } else {
                 // Coords not available — attempt geocode as a last resort
-                let query = geocodingQuery(for: event)
-                let resolved = try await geocode(query: query)
+                let resolved = try await geocode(for: event)
                 updatedEvent.latitude = resolved.latitude
                 updatedEvent.longitude = resolved.longitude
                 coordinates = resolved
@@ -1359,18 +1853,47 @@ private struct EventDayWeatherService {
         return updatedEvent
     }
 
+    /// Cache key only — the actual lookups below use narrower queries.
     private static func geocodingQuery(for event: Event) -> String {
-        if !event.fullAddress.isEmpty {
-            return event.fullAddress
-        }
-
-        let fallbackParts = [event.venue, event.city, event.state, event.zip]
-            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-
-        return fallbackParts.joined(separator: ", ")
+        [event.address, event.venue, event.city, event.state, event.zip]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
     }
 
-    private static func geocode(query: String) async throws -> (latitude: Double, longitude: Double) {
+    /// The Census geocoder is precise and unmetered but only resolves real street
+    /// addresses, and most listings give a venue and a town instead. Falling back to
+    /// CLGeocoder is what gets a forecast onto the great majority of events.
+    private static func geocode(for event: Event) async throws -> (latitude: Double, longitude: Double) {
+        if !event.address.isEmpty, let match = try? await censusGeocode(query: event.fullAddress) {
+            return match
+        }
+
+        let queries = [
+            [event.venue, event.city, event.state, event.zip],
+            [event.city, event.state, event.zip]
+        ]
+            .map { $0.filter { !$0.isEmpty }.joined(separator: ", ") }
+            .filter { !$0.isEmpty }
+
+        for query in queries {
+            if let match = try? await appleGeocode(query: query) {
+                return match
+            }
+        }
+
+        throw WeatherLookupError.noGeocodeMatch
+    }
+
+    private static func appleGeocode(query: String) async throws -> (latitude: Double, longitude: Double) {
+        let placemarks = try await CLGeocoder().geocodeAddressString(query)
+        guard let coordinate = placemarks.first?.location?.coordinate else {
+            throw WeatherLookupError.noGeocodeMatch
+        }
+        return (latitude: coordinate.latitude, longitude: coordinate.longitude)
+    }
+
+    private static func censusGeocode(query: String) async throws -> (latitude: Double, longitude: Double) {
         var components = URLComponents(string: "https://geocoding.geo.census.gov/geocoder/locations/onelineaddress")!
         components.queryItems = [
             URLQueryItem(name: "address", value: query),
@@ -1651,36 +2174,29 @@ final class EventStore: ObservableObject {
         events = mergeEvents(enrichedBaseEvents)
     }
 
+    /// Collapses the same show appearing in more than one source, keeping the first
+    /// listing (the live calendar) and folding in any detail only the other one had.
     private func mergeEvents(_ events: [Event]) -> [Event] {
-        var seenSignatures = Set<String>()
-        return events
-            .filter { event in
-                seenSignatures.insert(eventSignature(for: event)).inserted
+        var order: [String] = []
+        var merged: [String: Event] = [:]
+
+        for event in events {
+            let signature = eventSignature(for: event)
+            if let existing = merged[signature] {
+                merged[signature] = existing.mergingMissingDetails(from: event)
+            } else {
+                order.append(signature)
+                merged[signature] = event
             }
+        }
+
+        return order
+            .compactMap { merged[$0] }
             .sorted { $0.date < $1.date }
     }
 
     private func eventSignature(for event: Event) -> String {
-        [
-            event.type.rawValue,
-            normalizedSignatureValue(event.title),
-            String(Int(event.date.timeIntervalSince1970)),
-            normalizedSignatureValue(event.venue),
-            normalizedSignatureValue(event.address),
-            normalizedSignatureValue(event.city),
-            normalizedSignatureValue(event.state),
-            normalizedSignatureValue(event.zip)
-        ].joined(separator: "|")
-    }
-
-    private func normalizedSignatureValue(_ value: String) -> String {
-        value
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .replacingOccurrences(of: "&", with: "and")
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+        EventDeduplication.signature(for: event)
     }
 
     private func saveCachedGoogleCalendarEvents() {
@@ -1786,10 +2302,12 @@ struct RootTabView: View {
         let menuLabel = UIColor.label
         let mutedMenuLabel = UIColor.label.withAlphaComponent(0.82)
 
-        // Active icon/label uses the user's chosen accent color
+        // Active icon/label uses the user's chosen accent, kept legible against the
+        // bar's material — the default "Racing Green" is otherwise the same colour
+        // as the dark-mode bar, leaving the selected tab dimmer than the rest.
         let storedRaw = UserDefaults.standard.string(forKey: "lics.accentMode") ?? AppAccentMode.show.rawValue
         let accent = AppAccentMode(rawValue: storedRaw) ?? .show
-        let uiAccent = UIColor(accent.color)
+        let uiAccent = UIColor(AppTheme.selectionTint(for: accent.color))
 
         let tabFont = AppFontRegistry.font(
             named: AppFontRegistry.barlowCondensedBold,
@@ -1801,7 +2319,7 @@ struct RootTabView: View {
         appearance.configureWithTransparentBackground()
         appearance.backgroundColor = racingGreen
         appearance.shadowColor = .clear
-        appearance.selectionIndicatorTintColor = UIColor(accent.color).withAlphaComponent(0.22)
+        appearance.selectionIndicatorTintColor = uiAccent.withAlphaComponent(0.22)
 
         let normalTitleAttributes: [NSAttributedString.Key: Any] = [
             .foregroundColor: mutedMenuLabel, .font: tabFont
@@ -2563,7 +3081,7 @@ struct MyCarView: View {
                 HStack(spacing: 10) {
                     Label("Scan to log a show connection", systemImage: "qrcode.viewfinder")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(AppTheme.brandRedDark)
+                        .foregroundStyle(AppTheme.accentInk)
 
                     Spacer(minLength: 8)
 
@@ -2628,7 +3146,7 @@ struct MyCarView: View {
 
                 Text("\(metCars.count)")
                     .font(.system(.largeTitle, design: .rounded).weight(.black))
-                    .foregroundStyle(AppTheme.brandRed)
+                    .foregroundStyle(AppTheme.accentInk)
             }
 
             Text("Scan another guest's car card at a show to add that vehicle to your tally. Each unique card counts once, so scanning the same card again updates your latest connection without increasing the total.")
@@ -2645,7 +3163,7 @@ struct MyCarView: View {
             } else {
                 Label("No connections logged yet. Start by scanning another car card.", systemImage: "qrcode.viewfinder")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(AppTheme.brandRedDark)
+                    .foregroundStyle(AppTheme.accentInk)
             }
         }
         .padding(.vertical, 4)
@@ -2669,6 +3187,7 @@ struct MyCarView: View {
 
             Text(profile.year.trimmedForDisplay.isEmpty ? "2026" : profile.year.trimmedForDisplay)
                 .font(.headline.weight(.black))
+                // Sits on the gold capsule, which stays gold on dark.
                 .foregroundStyle(AppTheme.brandRedDark)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
@@ -2715,7 +3234,7 @@ struct MyCarView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Featured Ride".uppercased())
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(AppTheme.brandRed)
+                    .foregroundStyle(AppTheme.accentInk)
 
                 Text(profile.displayName)
                     .font(isCompactLayout ? .title3.weight(.bold) : .title2.weight(.bold))
@@ -2746,7 +3265,7 @@ struct MyCarView: View {
         VStack(spacing: 9) {
             Text("Scan Card")
                 .font(.caption.weight(.black))
-                .foregroundStyle(AppTheme.brandRedDark)
+                .foregroundStyle(AppTheme.accentInk)
                 .textCase(.uppercase)
 
             QRCodeImage(payload: meetURL.absoluteString)
@@ -2797,7 +3316,7 @@ struct MyCarView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title.uppercased())
                 .font(.caption2.weight(.black))
-                .foregroundStyle(AppTheme.brandRedDark)
+                .foregroundStyle(AppTheme.accentInk)
 
             Text(value.isEmpty ? fallback : value)
                 .font(.caption.weight(.semibold))
@@ -3006,7 +3525,8 @@ private struct QRCodeImage: View {
             Image(systemName: "qrcode")
                 .resizable()
                 .scaledToFit()
-                .foregroundStyle(AppTheme.brandRed)
+                // Callers place this on a white fill, which stays white on dark.
+                .foregroundStyle(AppTheme.brandRedDark)
         }
     }
 
@@ -3032,9 +3552,19 @@ struct EventDetailView: View {
     @EnvironmentObject private var store: EventStore
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage("lics.accentMode") private var accentModeRaw = AppAccentMode.show.rawValue
     @State private var detailAlertMessage = ""
     @State private var isShowingDetailAlert = false
     let event: Event
+
+    /// The chosen accent, brightened if it can't be read on the card behind it.
+    private var saveTint: Color {
+        AppTheme.selectionTint(for: (AppAccentMode(rawValue: accentModeRaw) ?? .show).color)
+    }
+
+    private var saveInk: Color {
+        AppTheme.onSelectionColor(for: (AppAccentMode(rawValue: accentModeRaw) ?? .show).color)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -3051,13 +3581,7 @@ struct EventDetailView: View {
                         if !event.galleryPhotoURLs.isEmpty {
                             EventPhotoGallery(photoURLs: event.galleryPhotoURLs)
                         } else {
-                            Image("EventPlaceholder")
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: LayoutGuide.galleryHeight(for: proxy.size.width))
-                                .clipped()
-                                .accessibilityHidden(true)
+                            EventPlaceholderBanner(height: LayoutGuide.galleryHeight(for: proxy.size.width))
                         }
                         detailHeader(isCompactLayout: isCompactLayout, cardPadding: cardPadding)
                         actionButtons(isCompactLayout: isCompactLayout, availableWidth: proxy.size.width)
@@ -3104,7 +3628,8 @@ struct EventDetailView: View {
                             .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
-
+                        .tint(saveTint)
+                        .foregroundStyle(saveInk)
                         .controlSize(.regular)
                         .accessibilityHint(store.isFavorite(event) ? "Removes this event from favorites" : "Adds this event to favorites")
                     }
@@ -3130,6 +3655,8 @@ struct EventDetailView: View {
                             .fixedSize(horizontal: true, vertical: false)
                         }
                         .buttonStyle(.borderedProminent)
+                        .tint(saveTint)
+                        .foregroundStyle(saveInk)
                         .controlSize(.regular)
                         .layoutPriority(1)
                         .accessibilityHint(store.isFavorite(event) ? "Removes this event from favorites" : "Adds this event to favorites")
@@ -3142,9 +3669,12 @@ struct EventDetailView: View {
                 .accessibilityAddTraits(.isHeader)
 
             VStack(alignment: .leading, spacing: 8) {
-                Label(event.date.formatted(date: .complete, time: .shortened), systemImage: "calendar")
-                if let rainDate = event.rainDate {
-                    Label("Rain date: \(rainDate.formatted(date: .abbreviated, time: .shortened))", systemImage: "cloud.rain")
+                Label(event.dateDisplay(), systemImage: "calendar")
+                if let hoursDisplay = event.hoursDisplay {
+                    Label(hoursDisplay, systemImage: "clock")
+                }
+                if let rainDateDisplay = event.rainDateDisplay {
+                    Label("Rain date: \(rainDateDisplay)", systemImage: "cloud.rain")
                 }
                 Label(event.venue, systemImage: "mappin.and.ellipse")
                 if !event.fullAddress.isEmpty {
@@ -3189,28 +3719,25 @@ struct EventDetailView: View {
                 ActionTile(title: "Website", systemImage: "safari.fill") {
                     openURLString(event.websiteURL)
                 }
-                ActionTile(title: "Email", systemImage: "envelope.fill") {
-                    openURLString("mailto:\(event.contactEmail)")
+                // Only offered when there is something to open — most listings give
+                // no email, and a tile that silently does nothing reads as broken.
+                if !event.contactEmail.isEmpty {
+                    ActionTile(title: "Email", systemImage: "envelope.fill") {
+                        openURLString("mailto:\(event.contactEmail)")
+                    }
                 }
-                ActionTile(title: "Call", systemImage: "phone.fill") {
-                    openURLString("tel:\(event.contactPhone)")
+                if !event.contactPhone.isEmpty {
+                    ActionTile(title: "Call", systemImage: "phone.fill") {
+                        openURLString("tel:\(event.contactPhone)")
+                    }
                 }
+                // Renders the same label and surface as ActionTile so Share doesn't
+                // read as a different kind of control sitting in the same grid.
                 ShareLink(item: shareText) {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity, minHeight: 72)
-                        .multilineTextAlignment(.center)
+                    ActionTileLabel(title: "Share", systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(.plain)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppTheme.brandRedDark)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(AppTheme.actionSurfaceStrong)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(AppTheme.brandRedBorder, lineWidth: 1)
-                )
+                .actionTileSurface()
             }
         }
     }
@@ -3228,7 +3755,7 @@ struct EventDetailView: View {
             DetailInfoCard(title: "Contact", systemImage: "person.crop.circle") {
                 detailRow("Contact", value: event.contactName)
                 detailRow("Email", value: event.contactEmail)
-                detailRow("Phone", value: event.contactPhone, showDivider: false)
+                detailRow("Phone", value: event.contactPhoneDisplay, showDivider: false)
             }
 
             if !event.notes.isEmpty {
@@ -3298,9 +3825,13 @@ struct EventDetailView: View {
     private var shareText: String {
         var lines = [
             event.title,
-            "\(event.type.rawValue) on \(event.date.formatted(date: .complete, time: .shortened))",
+            "\(event.type.rawValue) on \(event.dateDisplay())",
             event.venue
         ]
+
+        if let hoursDisplay = event.hoursDisplay {
+            lines.insert(hoursDisplay, at: 2)
+        }
 
         if !event.fullAddress.isEmpty {
             lines.append(event.fullAddress)
@@ -3354,6 +3885,9 @@ private enum EventCalendarService {
         var notes: [String] = []
         if !event.venue.isEmpty {
             notes.append("Venue: \(event.venue)")
+        }
+        if let hoursDisplay = event.hoursDisplay {
+            notes.append("Hours: \(hoursDisplay)")
         }
         if !event.notes.isEmpty {
             notes.append(event.notes)
@@ -3469,7 +4003,7 @@ struct SubmitEventView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("New Event".uppercased())
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(AppTheme.brandRed)
+                    .foregroundStyle(AppTheme.accentInk)
 
                 Text("Add a Long Island car event")
                     .font(.title3.weight(.bold))
@@ -3802,7 +4336,7 @@ struct SettingsAboutView: View {
                         Section("App Info") {
                             Label("Born and coded by hand on Long Island. Not endorsed or authorized any one club, organization or association. ", systemImage: "hammer.fill")
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(AppTheme.brandRedDark)
+                                .foregroundStyle(AppTheme.accentInk)
 
                             Text("Visit longislandcarclubs.org for local clubs, upcoming events, and the current Long Island Car Club Council calendar.")
                                 .font(.footnote)
@@ -4061,7 +4595,7 @@ private struct CarClubSpotlightRow: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: spotlight.systemImage)
                 .font(.headline)
-                .foregroundStyle(AppTheme.brandRed)
+                .foregroundStyle(AppTheme.accentInk)
                 .frame(width: 28, height: 28)
 
             VStack(alignment: .leading, spacing: 4) {
@@ -4238,7 +4772,7 @@ private struct AdvocacyTopicCard: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label.uppercased())
                 .font(.caption.weight(.bold))
-                .foregroundStyle(AppTheme.brandRedDark)
+                .foregroundStyle(AppTheme.accentInk)
 
             Text(text)
                 .font(.subheadline)
@@ -4399,7 +4933,7 @@ private struct PartnerOfferRow: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: offer.systemImage)
                 .font(.headline)
-                .foregroundStyle(AppTheme.brandRed)
+                .foregroundStyle(AppTheme.accentInk)
                 .frame(width: 28, height: 28)
 
             VStack(alignment: .leading, spacing: 4) {
@@ -4517,14 +5051,7 @@ private struct PermissionStatusPill: View {
             if let firstPhotoURL = event.galleryPhotoURLs.first {
                 EventPhotoThumbnail(photoURL: firstPhotoURL)
             } else {
-                Image("EventPlaceholder")
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: compact ? 160 : 190)
-                    .clipped()
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .accessibilityHidden(true)
+                EventPlaceholderBanner(height: compact ? 160 : 190, cornerRadius: 14)
             }
 
             ViewThatFits(in: .horizontal) {
@@ -4610,7 +5137,7 @@ private struct PermissionStatusPill: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
-                Label(event.date.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
+                Label(event.dateDisplay(style: .abbreviated), systemImage: "calendar")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -4673,7 +5200,8 @@ private struct PermissionStatusPill: View {
 
     private var accessibilitySummary: String {
         let fav = isFavorite ? ", saved" : ""
-        return "\(event.title), \(event.type.rawValue), \(event.date.formatted(date: .complete, time: .shortened)), \(event.venue)\(fav)"
+        let hours = event.hoursDisplay.map { ", \($0)" } ?? ""
+        return "\(event.title), \(event.type.rawValue), \(event.dateDisplay())\(hours), \(event.venue)\(fav)"
     }
 }
 
@@ -5120,7 +5648,7 @@ struct EventPhotoThumbnail: View {
 
                 Image(systemName: "photo")
                     .font(.title2)
-                    .foregroundStyle(AppTheme.brandRedDark)
+                    .foregroundStyle(AppTheme.accentInk)
             }
         }
         .frame(maxWidth: .infinity)
@@ -5178,8 +5706,34 @@ struct EventPhotoGallery: View {
                 Text("Event photo unavailable")
                     .font(.footnote.weight(.semibold))
             }
-            .foregroundStyle(AppTheme.brandRedDark)
+            .foregroundStyle(AppTheme.accentInk)
         }
+    }
+}
+
+/// The bundled artwork banner shown when an event has no photo of its own.
+///
+/// Sizing is driven by the container rather than the image. `Image.resizable()
+/// .aspectRatio(contentMode: .fill)` reports `height × imageAspectRatio` as its own
+/// width — 436pt for the 800×440 artwork at a 240pt height — and `.clipped()` only
+/// clips the drawing, not the frame. That leaked width became the minimum width of
+/// the whole scrolling stack and pushed every card off the right edge of the screen.
+/// Laying the image into a `Color.clear` overlay keeps the intrinsic width contained.
+struct EventPlaceholderBanner: View {
+    let height: CGFloat
+    var cornerRadius: CGFloat = 0
+
+    var body: some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .overlay(
+                Image("EventPlaceholder")
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
@@ -5198,9 +5752,10 @@ struct EventRemoteImage<Placeholder: View>: View {
             case .idle, .loading:
                 ProgressView()
             case .success(let image):
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
+                // Same containment as EventPlaceholderBanner — a remote photo's
+                // aspect ratio is arbitrary, so it must never drive the layout width.
+                Color.clear
+                    .overlay(image.resizable().aspectRatio(contentMode: .fill))
             case .failure:
                 EmptyView()
             }
@@ -5372,39 +5927,64 @@ final class EventImageLoader: ObservableObject {
     }
 }
 
+/// The contents of one Quick Actions tile. Shared with `ShareLink`, which has to own
+/// its own button and so can't simply be an `ActionTile`.
+struct ActionTileLabel: View {
+    let title: String
+    let systemImage: String
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(AppTheme.brandGold)
+            Text(title)
+                .font(.subheadline.weight(.bold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(AppTheme.ink)
+        }
+        .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 72 : 64)
+    }
+}
+
+private struct ActionTileSurface: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(AppTheme.actionSurface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(AppTheme.brandRedBorder, lineWidth: 1)
+            )
+            .shadow(color: AppTheme.cardShadow(for: colorScheme), radius: 8, y: 4)
+    }
+}
+
+extension View {
+    func actionTileSurface() -> some View {
+        modifier(ActionTileSurface())
+    }
+}
+
 struct ActionTile: View {
     let title: String
     let systemImage: String
     let action: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(AppTheme.brandGold)
-                Text(title)
-                    .font(.subheadline.weight(.bold))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(AppTheme.ink)
-            }
-            .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 72 : 64)
+            ActionTileLabel(title: title, systemImage: systemImage)
         }
         .buttonStyle(.plain)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(AppTheme.actionSurface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(AppTheme.brandRedBorder, lineWidth: 1)
-        )
+        .actionTileSurface()
         .accessibilityHint("Opens \(title)")
-        .shadow(color: AppTheme.cardShadow(for: colorScheme), radius: 8, y: 4)
     }
 }
 
@@ -5607,7 +6187,7 @@ private enum LongIslandCarClubCouncilEvents {
             websiteURL: AppLinks.longIslandCarClubCouncilCalendar.absoluteString,
             entryFee: entryFee,
             showCarFee: showCarFee,
-            hasVendors: hasVendors || detailNotes.localizedCaseInsensitiveContains("vendor"),
+            hasVendors: hasVendors || textMentionsVendors(detailNotes),
             notes: detailNotes,
             weatherSummary: "",
             weatherDetail: nil,
@@ -5934,8 +6514,10 @@ enum SampleData {
 func applyGlobalNavigationBarBranding(accentColor: Color = AppTheme.brandGold) {
     let racingGreen = UIColor(red: 0.047, green: 0.122, blue: 0.078, alpha: 1)
     let cream       = UIColor(red: 0.929, green: 0.918, blue: 0.863, alpha: 1)
-    // Use the accent color for back button / tint, fall back to brand gold
-    let uiAccent    = UIColor(accentColor)
+    // The bar is racing green in both themes, so the accent only gets to drive the
+    // back button when it can actually be read against it — "Racing Green" itself,
+    // the default, would otherwise be green-on-green.
+    let uiAccent    = UIColor(AppTheme.navigationTint(for: accentColor))
 
     let titleFont = AppFontRegistry.font(
         named: AppFontRegistry.barlowCondensedExtraBold,
@@ -5970,6 +6552,63 @@ func applyGlobalNavigationBarBranding(accentColor: Color = AppTheme.brandGold) {
     UINavigationBar.appearance().compactAppearance    = appearance
     UINavigationBar.appearance().scrollEdgeAppearance = appearance
     UINavigationBar.appearance().tintColor = uiAccent
+
+    // Appearance proxies only reach bars created later, so update the live ones too.
+    UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .flatMap(\.windows)
+        .forEach { window in
+            window.rootViewController?.view.applyToSubviews(ofType: UINavigationBar.self) { bar in
+                bar.standardAppearance = appearance
+                bar.compactAppearance = appearance
+                bar.scrollEdgeAppearance = appearance
+                bar.tintColor = uiAccent
+                bar.setNeedsLayout()
+            }
+        }
+
+    applyGlobalSelectionBranding(accentColor: accentColor)
+}
+
+/// Brands the selected state of segmented controls with the chosen accent.
+///
+/// Without this they fall back to the system's neutral grey — the one unthemed
+/// surface in the app, and barely legible as "selected" on a dark background.
+///
+/// `UIAppearance` only reaches controls created *after* it is set, so this also
+/// pushes the change onto any picker already on screen; otherwise switching accent
+/// appears to do nothing until you navigate away and back.
+func applyGlobalSelectionBranding(accentColor: Color = AppTheme.brandGold) {
+    let fill = UIColor(AppTheme.selectionTint(for: accentColor))
+    let selectedInk = UIColor(AppTheme.onSelectionColor(for: accentColor))
+    let titleFont = AppFontRegistry.font(
+        named: AppFontRegistry.barlowCondensedBold,
+        size: 15,
+        fallbackWeight: .semibold
+    )
+    let selectedAttributes: [NSAttributedString.Key: Any] = [
+        .foregroundColor: selectedInk, .font: titleFont
+    ]
+    let normalAttributes: [NSAttributedString.Key: Any] = [
+        .foregroundColor: UIColor(AppTheme.ink), .font: titleFont
+    ]
+
+    let appearance = UISegmentedControl.appearance()
+    appearance.selectedSegmentTintColor = fill
+    appearance.setTitleTextAttributes(selectedAttributes, for: .selected)
+    appearance.setTitleTextAttributes(normalAttributes, for: .normal)
+
+    UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .flatMap(\.windows)
+        .forEach { window in
+            window.rootViewController?.view.applyToSubviews(ofType: UISegmentedControl.self) { control in
+                control.selectedSegmentTintColor = fill
+                control.setTitleTextAttributes(selectedAttributes, for: .selected)
+                control.setTitleTextAttributes(normalAttributes, for: .normal)
+                control.setNeedsLayout()
+            }
+        }
 }
 
 private extension UIView {
