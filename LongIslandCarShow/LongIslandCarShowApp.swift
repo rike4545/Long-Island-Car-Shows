@@ -2497,6 +2497,7 @@ struct EventsHomeView: View {
                                         NativeAdCard(placement: .eventFeed).padding(.horizontal, horizontalPadding)
                                     }
                                 }
+                                DeveloperPlacementCard().padding(.horizontal, horizontalPadding)
                             }
                         }
                         .padding(.bottom, max(proxy.safeAreaInsets.bottom, 16) + 80)
