@@ -1,5 +1,4 @@
 import GoogleMobileAds
-import UserMessagingPlatform
 import SwiftUI
 import UIKit
 
