@@ -84,6 +84,7 @@
 
 /* Begin PBXBuildFile section */
 		A1B2C3D4E5F607182930ABCF /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F607182930ABCD /* GoogleMobileAds */; };
+		A1B2C3D4E5F607182930ABD1 /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F607182930ABD0 /* GoogleUserMessagingPlatform */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -114,6 +115,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F607182930ABCF /* GoogleMobileAds in Frameworks */,
+				A1B2C3D4E5F607182930ABD1 /* GoogleUserMessagingPlatform in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
