@@ -30,12 +30,14 @@ final class AdConsentManager: ObservableObject {
 
         privacyOptionsRequired = ConsentInformation.shared.privacyOptionsRequirementStatus == .required
         canRequestAds = ConsentInformation.shared.canRequestAds
-        guard canRequestAds else { return }
+        await startAdsSDKIfAllowed()
+    }
 
+    private func startAdsSDKIfAllowed() async {
+        guard canRequestAds else { return }
         if ATTrackingManager.trackingAuthorizationStatus == .notDetermined {
             _ = await ATTrackingManager.requestTrackingAuthorization()
         }
-
         guard !adsSDKStarted else { return }
         adsSDKStarted = true
         MobileAds.shared.start(completionHandler: nil)
@@ -50,5 +52,6 @@ final class AdConsentManager: ObservableObject {
         }
         privacyOptionsRequired = ConsentInformation.shared.privacyOptionsRequirementStatus == .required
         canRequestAds = ConsentInformation.shared.canRequestAds
+        await startAdsSDKIfAllowed()
     }
 }
