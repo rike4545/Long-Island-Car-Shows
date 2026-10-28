@@ -4,6 +4,7 @@ import CoreImage.CIFilterBuiltins
 import CoreLocation
 import CoreText
 import EventKit
+import GoogleMobileAds
 import ImageIO
 import SwiftUI
 import UIKit
@@ -1017,6 +1018,7 @@ struct LongIslandCarShowApp: App {
             // theme — the hue the user picked is always what they get.
             .tint(AppTheme.selectionTint(for: accentMode.color))
             .task {
+                await AdConsentManager.shared.updateConsent()
                 await store.bootstrap()
             }
             // Re-apply UIKit nav/tab bar branding whenever accent or appearance changes
@@ -2476,7 +2478,7 @@ struct EventsHomeView: View {
                                 .padding(.horizontal, horizontalPadding)
                                 .padding(.top, 12)
                             } else {
-                                ForEach(filteredEvents) { event in
+                                ForEach(Array(filteredEvents.enumerated()), id: \.element.id) { index, event in
                                     NavigationLink(value: event) {
                                         EventRow(event: event, isFavorite: store.isFavorite(event))
                                     }
@@ -2490,9 +2492,12 @@ struct EventsHomeView: View {
                                             Label(store.isFavorite(event) ? "Unsave" : "Save",
                                                   systemImage: store.isFavorite(event) ? "heart.slash" : "heart")
                                         }
-
+                                    }
+                                    if (index + 1).isMultiple(of: 5), index + 1 < filteredEvents.count {
+                                        NativeAdCard(placement: .eventFeed).padding(.horizontal, horizontalPadding)
                                     }
                                 }
+                                DeveloperPlacementCard().padding(.horizontal, horizontalPadding)
                             }
                         }
                         .padding(.bottom, max(proxy.safeAreaInsets.bottom, 16) + 80)
@@ -2801,11 +2806,16 @@ struct FavoritesView: View {
                             )
                         } else {
                             Section("Saved Events") {
-                                ForEach(sortedFavorites) { event in
+                                ForEach(Array(sortedFavorites.enumerated()), id: \.element.id) { index, event in
                                     NavigationLink(value: event) {
                                         EventRow(event: event, isFavorite: true)
                                     }
                                     .buttonStyle(.plain)
+                                    if (index + 1).isMultiple(of: 4), index + 1 < sortedFavorites.count {
+                                        NativeAdCard(placement: .favorites)
+                                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                                            .listRowBackground(Color.clear)
+                                    }
                                 }
                             }
                         }
@@ -3586,6 +3596,7 @@ struct EventDetailView: View {
                         detailHeader(isCompactLayout: isCompactLayout, cardPadding: cardPadding)
                         actionButtons(isCompactLayout: isCompactLayout, availableWidth: proxy.size.width)
                         infoCards
+                        NativeAdCard(placement: .eventDetails)
                     }
                     .padding(.horizontal, horizontalPadding)
                     .padding(.top, max(12, proxy.safeAreaInsets.top * 0.15))
@@ -4046,6 +4057,7 @@ struct SettingsAboutView: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var noColorOnly
     @Environment(\.openURL) private var openURL
     @StateObject private var permissionsStore = DevicePermissionsStore()
+    @ObservedObject private var adConsentManager = AdConsentManager.shared
 
     private var appearanceMode: AppearanceMode {
         get { AppearanceMode(rawValue: appearanceModeRaw) ?? .system }
@@ -4333,6 +4345,16 @@ struct SettingsAboutView: View {
                             }
                         }
 
+                        Section("Privacy") {
+                            if adConsentManager.privacyOptionsRequired {
+                                Button {
+                                    Task { await adConsentManager.presentPrivacyOptions() }
+                                } label: {
+                                    Label("Privacy & Ad Choices", systemImage: "hand.raised.fill")
+                                }
+                            }
+                        }
+
                         Section("App Info") {
                             Label("Born and coded by hand on Long Island. Not endorsed or authorized any one club, organization or association. ", systemImage: "hammer.fill")
                                 .font(.subheadline.weight(.semibold))
@@ -4341,6 +4363,7 @@ struct SettingsAboutView: View {
                             Text("Visit longislandcarclubs.org for local clubs, upcoming events, and the current Long Island Car Club Council calendar.")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                            DeveloperPlacementCard().padding(.top, 8)
                         }
                     }
                     .listStyle(.insetGrouped)
