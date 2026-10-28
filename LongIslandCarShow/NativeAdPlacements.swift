@@ -1,4 +1,5 @@
 import GoogleMobileAds
+import UserMessagingPlatform
 import SwiftUI
 import UIKit
 
@@ -17,6 +18,7 @@ enum NativeAdPlacement {
 struct NativeAdCard: View {
     let placement: NativeAdPlacement
     @StateObject private var loader = NativeAdLoaderCoordinator()
+    @ObservedObject private var consent = AdConsentManager.shared
     var body: some View {
         Group {
             if let nativeAd = loader.nativeAd {
@@ -31,7 +33,12 @@ struct NativeAdCard: View {
                 .accessibilityElement(children: .contain)
             }
         }
-        .onAppear { loader.loadIfNeeded(adUnitID: placement.adUnitID) }
+        .onAppear {
+            if consent.canRequestAds { loader.loadIfNeeded(adUnitID: placement.adUnitID) }
+        }
+        .onChange(of: consent.canRequestAds) { _, canRequestAds in
+            if canRequestAds { loader.loadIfNeeded(adUnitID: placement.adUnitID) }
+        }
     }
 }
 
