@@ -177,6 +177,7 @@
 			name = LongIslandCarShow;
 			packageProductDependencies = (
 				A1B2C3D4E5F607182930ABCD /* GoogleMobileAds */,
+				A1B2C3D4E5F607182930ABD0 /* GoogleUserMessagingPlatform */,
 			);
 			productName = LongIslandCarShow;
 			productReference = 93702F6E2F7762F700CC4D63 /* LongIslandCarShow.app */;
@@ -639,6 +640,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1B2C3D4E5F607182930ABCE /* XCRemoteSwiftPackageReference "google-mobile-ads" */;
 			productName = GoogleMobileAds;
+		};
+		A1B2C3D4E5F607182930ABD0 /* GoogleUserMessagingPlatform */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F607182930ABCE /* XCRemoteSwiftPackageReference "google-mobile-ads" */;
+			productName = GoogleUserMessagingPlatform;
 		};
 /* End XCSwiftPackageProductDependency section */
 
