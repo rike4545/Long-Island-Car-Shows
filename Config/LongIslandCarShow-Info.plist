@@ -12,6 +12,8 @@
 	<string>6.0</string>
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-9917450718827221~2530985406</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>Allow tracking to help show relevant ads and measure ad performance. You can decline and still use Long Island Car Show.</string>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>
