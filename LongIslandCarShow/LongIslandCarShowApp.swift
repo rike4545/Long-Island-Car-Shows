@@ -4,6 +4,7 @@ import CoreImage.CIFilterBuiltins
 import CoreLocation
 import CoreText
 import EventKit
+import AppTrackingTransparency
 import GoogleMobileAds
 import ImageIO
 import SwiftUI
@@ -1018,7 +1019,7 @@ struct LongIslandCarShowApp: App {
             // theme — the hue the user picked is always what they get.
             .tint(AppTheme.selectionTint(for: accentMode.color))
             .task {
-                MobileAds.shared.start(completionHandler: nil)
+                await AdConsentManager.shared.updateConsent()
                 await store.bootstrap()
             }
             // Re-apply UIKit nav/tab bar branding whenever accent or appearance changes
@@ -4057,6 +4058,7 @@ struct SettingsAboutView: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var noColorOnly
     @Environment(\.openURL) private var openURL
     @StateObject private var permissionsStore = DevicePermissionsStore()
+    @ObservedObject private var adConsentManager = AdConsentManager.shared
 
     private var appearanceMode: AppearanceMode {
         get { AppearanceMode(rawValue: appearanceModeRaw) ?? .system }
@@ -4340,6 +4342,16 @@ struct SettingsAboutView: View {
                                     Text("Manufacturing, fuel economy, gas pricing, repair choice, and insurance repair rights.")
                                         .font(.footnote)
                                         .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+
+                        Section("Privacy") {
+                            if adConsentManager.privacyOptionsRequired {
+                                Button {
+                                    Task { await adConsentManager.presentPrivacyOptions() }
+                                } label: {
+                                    Label("Privacy & Ad Choices", systemImage: "hand.raised.fill")
                                 }
                             }
                         }
