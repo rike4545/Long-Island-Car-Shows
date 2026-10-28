@@ -82,6 +82,10 @@
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
+/* Begin PBXBuildFile section */
+		A1B2C3D4E5F607182930ABCF /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F607182930ABCD /* GoogleMobileAds */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		93702F702F7762F700CC4D63 /* LongIslandCarShow */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -109,6 +113,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1B2C3D4E5F607182930ABCF /* GoogleMobileAds in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -169,6 +174,7 @@
 			);
 			name = LongIslandCarShow;
 			packageProductDependencies = (
+				A1B2C3D4E5F607182930ABCD /* GoogleMobileAds */,
 			);
 			productName = LongIslandCarShow;
 			productReference = 93702F6E2F7762F700CC4D63 /* LongIslandCarShow.app */;
@@ -256,6 +262,9 @@
 			productRefGroup = 93702F6F2F7762F700CC4D63 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
+			packageReferences = (
+				A1B2C3D4E5F607182930ABCE /* XCRemoteSwiftPackageReference "google-mobile-ads" */,
+			);
 			targets = (
 				93702F6D2F7762F700CC4D63 /* LongIslandCarShow */,
 				93702F7A2F7762F900CC4D63 /* LongIslandCarShowTests */,
@@ -614,6 +623,22 @@
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A1B2C3D4E5F607182930ABCE /* XCRemoteSwiftPackageReference "google-mobile-ads" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads.git";
+			requirement = { kind = upToNextMajorVersion; minimumVersion = 12.0.0; };
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1B2C3D4E5F607182930ABCD /* GoogleMobileAds */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F607182930ABCE /* XCRemoteSwiftPackageReference "google-mobile-ads" */;
+			productName = GoogleMobileAds;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCConfigurationList section */
 		93702F692F7762F700CC4D63 /* Build configuration list for PBXProject "LongIslandCarShow" */ = {
