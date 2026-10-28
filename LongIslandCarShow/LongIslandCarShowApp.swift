@@ -4,7 +4,6 @@ import CoreImage.CIFilterBuiltins
 import CoreLocation
 import CoreText
 import EventKit
-import AppTrackingTransparency
 import GoogleMobileAds
 import ImageIO
 import SwiftUI
