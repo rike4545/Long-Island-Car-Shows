@@ -43,9 +43,9 @@ private final class NativeAdLoaderCoordinator: NSObject, ObservableObject, Nativ
 
     func loadIfNeeded(adUnitID: String) {
         guard !hasRequested else { return }
-        hasRequested = true
         guard let root = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
             .flatMap({ $0.windows }).first(where: \.isKeyWindow)?.rootViewController else { return }
+        hasRequested = true
         let loader = AdLoader(adUnitID: adUnitID, rootViewController: root, adTypes: [.native], options: nil)
         loader.delegate = self
         adLoader = loader
