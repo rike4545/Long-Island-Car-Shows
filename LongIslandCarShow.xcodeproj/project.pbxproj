@@ -267,6 +267,7 @@
 			projectRoot = "";
 			packageReferences = (
 				A1B2C3D4E5F607182930ABCE /* XCRemoteSwiftPackageReference "google-mobile-ads" */,
+				A1B2C3D4E5F607182930ABD2 /* XCRemoteSwiftPackageReference "google-user-messaging-platform" */,
 			);
 			targets = (
 				93702F6D2F7762F700CC4D63 /* LongIslandCarShow */,
@@ -631,7 +632,12 @@
 		A1B2C3D4E5F607182930ABCE /* XCRemoteSwiftPackageReference "google-mobile-ads" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads.git";
-			requirement = { kind = upToNextMajorVersion; minimumVersion = 12.0.0; };
+			requirement = { kind = upToNextMajorVersion; minimumVersion = 13.11.0; };
+		};
+		A1B2C3D4E5F607182930ABD2 /* XCRemoteSwiftPackageReference "google-user-messaging-platform" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-user-messaging-platform.git";
+			requirement = { kind = upToNextMajorVersion; minimumVersion = 3.1.0; };
 		};
 /* End XCRemoteSwiftPackageReference section */
 
@@ -643,7 +649,7 @@
 		};
 		A1B2C3D4E5F607182930ABD0 /* GoogleUserMessagingPlatform */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = A1B2C3D4E5F607182930ABCE /* XCRemoteSwiftPackageReference "google-mobile-ads" */;
+			package = A1B2C3D4E5F607182930ABD2 /* XCRemoteSwiftPackageReference "google-user-messaging-platform" */;
 			productName = GoogleUserMessagingPlatform;
 		};
 /* End XCSwiftPackageProductDependency section */
