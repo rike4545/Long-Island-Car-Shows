@@ -17,3 +17,14 @@ android/**/build/
 android/local.properties
 android/release.jks
 android/app/release/
+
+# Secrets and signing material: never commit
+.env
+*.p12
+*.p8
+*.mobileprovision
+*.jks
+*.keystore
+*.pem
+.env.*
+!.env.example
