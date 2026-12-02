@@ -1041,7 +1041,7 @@ enum EventType: String, Codable, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .carShow: return "car.fill"
-        case .cruiseNight: return "sparkles"
+        case .cruiseNight: return "moon.stars"
         }
     }
 }
