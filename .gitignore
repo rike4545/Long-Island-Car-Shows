@@ -28,3 +28,7 @@ android/app/release/
 *.pem
 .env.*
 !.env.example
+
+# Firebase config for the iOS app. The repo is public, so it stays local; see
+# LongIslandCarShow/FirebaseBootstrap.swift. Download it from the Firebase console.
+GoogleService-Info.plist

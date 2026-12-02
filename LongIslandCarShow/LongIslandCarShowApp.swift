@@ -946,6 +946,7 @@ struct LongIslandCarShowApp: App {
     @Environment(\.colorScheme) private var colorScheme
 
     init() {
+        FirebaseBootstrap.configureIfAvailable()
         AppFontRegistry.registerFonts()
         // Read stored accent on launch so branding matches saved preference
         let storedAccentRaw = UserDefaults.standard.string(forKey: "lics.accentMode") ?? AppAccentMode.show.rawValue
