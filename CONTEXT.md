@@ -30,6 +30,6 @@ Expected: `** BUILD SUCCEEDED **` and `** TEST SUCCEEDED **`. UI tests are not p
 - Open PRs #6 (Aikido: Android backup off) and #8 (Gradle deps).
 
 ## Pick up here
-Rework PR #2 as banner-only, then merge #6.
+Rework PR #2 as banner-only; #6 is ready for the owner to review.
 
 _Last updated: 2026-12-06_
