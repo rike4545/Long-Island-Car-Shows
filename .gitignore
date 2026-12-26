@@ -17,3 +17,18 @@ android/**/build/
 android/local.properties
 android/release.jks
 android/app/release/
+
+# Secrets and signing material: never commit
+.env
+*.p12
+*.p8
+*.mobileprovision
+*.jks
+*.keystore
+*.pem
+.env.*
+!.env.example
+
+# Firebase config for the iOS app. The repo is public, so it stays local; see
+# LongIslandCarShow/FirebaseBootstrap.swift. Download it from the Firebase console.
+GoogleService-Info.plist

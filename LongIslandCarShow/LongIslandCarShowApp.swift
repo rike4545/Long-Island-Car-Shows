@@ -948,6 +948,7 @@ struct LongIslandCarShowApp: App {
     @Environment(\.colorScheme) private var colorScheme
 
     init() {
+        FirebaseBootstrap.configureIfAvailable()
         AppFontRegistry.registerFonts()
         // Read stored accent on launch so branding matches saved preference
         let storedAccentRaw = UserDefaults.standard.string(forKey: "lics.accentMode") ?? AppAccentMode.show.rawValue
@@ -1043,7 +1044,7 @@ enum EventType: String, Codable, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .carShow: return "car.fill"
-        case .cruiseNight: return "sparkles"
+        case .cruiseNight: return "moon.stars"
         }
     }
 }
@@ -2420,6 +2421,17 @@ struct EventsHomeView: View {
             .sorted { $0.date < $1.date }
     }
 
+    /// Deals keyed by the event they follow. Someone searching wants a particular
+    /// show, so search results stay free of them.
+    private func deals(among events: [Event]) -> [Event.ID: PartnerOffer] {
+        guard searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [:] }
+        return DealPlacement.deals(
+            after: events.map(\.id),
+            from: PartnerOffer.eventsList,
+            day: DealPlacement.dayNumber()
+        )
+    }
+
     private func matchesSelectedTimeFilter(_ event: Event) -> Bool {
         let calendar = Calendar.current
         let startOfToday = calendar.startOfDay(for: .now)
@@ -2446,6 +2458,7 @@ struct EventsHomeView: View {
 
     var body: some View {
         let filteredEvents = filteredEvents
+        let dealsByEventID = deals(among: filteredEvents)
         let matchingEventsCount = filteredEvents.count
         let nextEventDateText = filteredEvents.first?.date.formatted(date: .abbreviated, time: .omitted) ?? "To be announced"
 
@@ -2496,6 +2509,11 @@ struct EventsHomeView: View {
                                     }
                                     if (index + 1).isMultiple(of: 5), index + 1 < filteredEvents.count {
                                         NativeAdCard(placement: .eventFeed).padding(.horizontal, horizontalPadding)
+                                    }
+
+                                    if let deal = dealsByEventID[event.id] {
+                                        DealCard(offer: deal)
+                                            .padding(.horizontal, horizontalPadding)
                                     }
                                 }
                                 DeveloperPlacementCard().padding(.horizontal, horizontalPadding)
@@ -4831,15 +4849,7 @@ struct PartnerOffersView: View {
     @Environment(\.openURL) private var openURL
     @State private var copiedCode: String?
 
-    private let offers: [PartnerOffer] = [
-        PartnerOffer(category: .fuel, title: "Upside", detail: "Save on gas with referral code \(AppLinks.upsideCode).", systemImage: "fuelpump.fill", code: AppLinks.upsideCode, isReferral: true, url: AppLinks.upsideReferral),
-        PartnerOffer(category: .fuel, title: "GasBuddy", detail: "Compare nearby fuel prices before heading to a show.", systemImage: "gauge.with.dots.needle.50percent", url: AppLinks.gasBuddy),
-        PartnerOffer(category: .gear, title: "3W Liners", detail: "Car liner and accessory link for show-day cleanup.", systemImage: "car.fill", isReferral: true, url: AppLinks.threeWLinersReferral),
-        PartnerOffer(category: .gear, title: "Amazon", detail: "General shopping link for detailing supplies, tools, and travel basics.", systemImage: "cart.fill", isReferral: true, url: AppLinks.amazon),
-        PartnerOffer(category: .apparel, title: "Comfrt", detail: "Use discount code KLAIRE10.", systemImage: "tag.fill", code: "KLAIRE10", url: AppLinks.comfrtDiscount),
-        PartnerOffer(category: .referrals, title: "Tesla", detail: "Tesla referral link.", systemImage: "bolt.car.fill", isReferral: true, url: AppLinks.teslaReferral),
-        PartnerOffer(category: .referrals, title: "Visible", detail: "Visible wireless referral link.", systemImage: "antenna.radiowaves.left.and.right", isReferral: true, url: AppLinks.visibleReferral)
-    ]
+    private let offers = PartnerOffer.all
 
     private var categories: [OfferCategory] {
         OfferCategory.allCases.filter { category in
@@ -4864,16 +4874,21 @@ struct PartnerOffersView: View {
                 Section {
                     ForEach(offers.filter { $0.category == category }) { offer in
                         Button {
+                            DealAnalytics.logTap(on: offer, in: .dealsScreen)
                             openURL(offer.url)
                         } label: {
                             PartnerOfferRow(offer: offer)
                         }
                         .buttonStyle(.plain)
+                        .onAppear {
+                            DealAnalytics.logView(of: offer, in: .dealsScreen)
+                        }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             if let code = offer.code {
                                 Button {
                                     UIPasteboard.general.string = code
                                     copiedCode = code
+                                    DealAnalytics.logCodeCopy(for: offer)
                                 } label: {
                                     Label("Copy Code", systemImage: "doc.on.doc")
                                 }
@@ -4885,7 +4900,7 @@ struct PartnerOffersView: View {
                     Label(category.title, systemImage: category.systemImage)
                 } footer: {
                     if category == categories.last {
-                        Text("Some links may be referral or affiliate links. Offer terms, prices, and availability can change on the partner sites.")
+                        Text("We may earn a reward if you use links marked Referral. \(PartnerOffer.amazonDisclosure) Offer terms, prices, and availability can change on the partner sites.")
                     }
                 }
             }
@@ -4912,7 +4927,7 @@ struct PartnerOffersView: View {
     }
 }
 
-private enum OfferCategory: String, CaseIterable, Identifiable {
+enum OfferCategory: String, CaseIterable, Identifiable {
     case fuel
     case gear
     case apparel
@@ -4939,15 +4954,77 @@ private enum OfferCategory: String, CaseIterable, Identifiable {
     }
 }
 
-private struct PartnerOffer: Identifiable {
-    let id = UUID()
+struct PartnerOffer: Identifiable {
+    /// Stable name used in Analytics. Changing one splits that deal's history.
+    let id: String
     let category: OfferCategory
     let title: String
     let detail: String
     let systemImage: String
     var code: String?
     var isReferral = false
+    var disclosure = "We may earn a reward if you use this link."
     let url: URL
+
+    /// Wording the Amazon Associates program requires wherever its links appear.
+    static let amazonDisclosure = "As an Amazon Associate I earn from qualifying purchases."
+
+    static let all: [PartnerOffer] = [
+        PartnerOffer(id: "upside", category: .fuel, title: "Upside", detail: "Save on gas with referral code \(AppLinks.upsideCode).", systemImage: "fuelpump.fill", code: AppLinks.upsideCode, isReferral: true, url: AppLinks.upsideReferral),
+        PartnerOffer(id: "gasbuddy", category: .fuel, title: "GasBuddy", detail: "Compare nearby fuel prices before heading to a show.", systemImage: "gauge.with.dots.needle.50percent", url: AppLinks.gasBuddy),
+        PartnerOffer(id: "3w_liners", category: .gear, title: "3W Liners", detail: "Car liner and accessory link for show-day cleanup.", systemImage: "car.fill", isReferral: true, url: AppLinks.threeWLinersReferral),
+        PartnerOffer(id: "amazon", category: .gear, title: "Amazon", detail: "General shopping link for detailing supplies, tools, and travel basics.", systemImage: "cart.fill", isReferral: true, disclosure: amazonDisclosure, url: AppLinks.amazon),
+        PartnerOffer(id: "comfrt", category: .apparel, title: "Comfrt", detail: "Use discount code KLAIRE10.", systemImage: "tag.fill", code: "KLAIRE10", isReferral: true, url: AppLinks.comfrtDiscount),
+        PartnerOffer(id: "tesla", category: .referrals, title: "Tesla", detail: "Tesla referral link.", systemImage: "bolt.car.fill", isReferral: true, url: AppLinks.teslaReferral),
+        PartnerOffer(id: "visible", category: .referrals, title: "Visible", detail: "Visible wireless referral link.", systemImage: "antenna.radiowaves.left.and.right", isReferral: true, url: AppLinks.visibleReferral)
+    ]
+
+    /// Deals that can appear between events: only the ones that pay.
+    static let eventsList = all.filter(\.isReferral)
+}
+
+/// A paid deal shown between events, labeled so it can't be mistaken for a show.
+private struct DealCard: View {
+    let offer: PartnerOffer
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button {
+            DealAnalytics.logTap(on: offer, in: .eventsList)
+            openURL(offer.url)
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Paid link")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(AppTheme.accentInk)
+
+                PartnerOfferRow(offer: offer)
+
+                Text(offer.disclosure)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(AppTheme.actionSurface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(AppTheme.brandRedBorder, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the partner's website or app")
+        .onScrollVisibilityChange(threshold: 0.5) { isVisible in
+            if isVisible {
+                DealAnalytics.logView(of: offer, in: .eventsList)
+            }
+        }
+    }
 }
 
 private struct PartnerOfferRow: View {

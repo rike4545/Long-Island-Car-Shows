@@ -123,7 +123,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
@@ -221,6 +223,13 @@ data class CarEvent(
 ) {
     val fullAddress: String
         get() = listOf(address.ifBlank { venue }, city, state).filter { it.isNotBlank() }.joinToString(", ")
+
+    /** The calendar stores a show with no stated time at midnight. */
+    val hasStartTime: Boolean
+        get() = startsAt.toLocalTime() != LocalTime.MIDNIGHT
+
+    val dateText: String
+        get() = startsAt.format(if (hasStartTime) longDate else dateOnly)
 }
 
 data class CarProfile(
@@ -453,6 +462,13 @@ private fun EventsScreen(model: CarShowViewModel) {
                 listOf(it.title, it.venue, it.city, it.notes).any { field -> field.contains(query, ignoreCase = true) }
         }
         .sortedBy { it.startsAt }
+    // Someone searching wants a particular show, so search results stay free of deals.
+    val dealsByEventId = if (query.isBlank()) {
+        DealPlacement.dealsAfter(filtered.map { it.id }, Deals.eventsList, today.toEpochDay())
+    } else {
+        emptyMap()
+    }
+    val context = LocalContext.current
 
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -504,13 +520,23 @@ private fun EventsScreen(model: CarShowViewModel) {
                     MetricChip("Source", if (model.isRefreshing) "Syncing" else "Ready")
                 }
             }
+            if (filtered.isEmpty()) {
+                item {
+                    InfoCard(Icons.Filled.CalendarMonth, "No events found", "Try the other event type, switch from Upcoming to All, or clear your search.")
+                }
+            }
             items(filtered, key = { it.id }) { event ->
-                EventRow(
-                    event = event,
-                    isFavorite = model.favorites.contains(event.id),
-                    onFavorite = { model.toggleFavorite(event) },
-                    onOpen = { detail = event }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    EventRow(
+                        event = event,
+                        isFavorite = model.favorites.contains(event.id),
+                        onFavorite = { model.toggleFavorite(event) },
+                        onOpen = { detail = event }
+                    )
+                    dealsByEventId[event.id]?.let { deal ->
+                        DealCard(deal, onOpen = { context.openUrl(deal.url) })
+                    }
+                }
             }
         }
     }
@@ -682,16 +708,18 @@ private fun AdvocacyPanel() {
 
 @Composable
 private fun OffersPanel() {
-    val offers = listOf(
-        Triple(Icons.Filled.LocalGasStation, "Upside • code GBNRJ", Links.upside),
-        Triple(Icons.Filled.LocalGasStation, "GasBuddy", Links.gasBuddy),
-        Triple(Icons.Filled.DirectionsCar, "3W Liners", Links.liners),
-        Triple(Icons.Filled.LocalOffer, "Amazon Supplies", Links.amazon),
-        Triple(Icons.Filled.LocalOffer, "Comfrt • KLAIRE10", Links.comfrt),
-        Triple(Icons.Filled.DirectionsCar, "Tesla Referral", Links.tesla),
-        Triple(Icons.Filled.Language, "Visible Wireless", Links.visible)
+    val context = LocalContext.current
+    Deals.all.forEach { deal ->
+        SettingsRow(deal.icon, deal.title, if (deal.isReferral) "Referral • ${deal.detail}" else deal.detail) {
+            IconButton(onClick = { context.openUrl(deal.url) }) {
+                Icon(Icons.Filled.Launch, contentDescription = "Open ${deal.title}")
+            }
+        }
+    }
+    Text(
+        "We may earn a reward if you use links marked Referral. ${Deals.AMAZON_DISCLOSURE} Offer terms, prices, and availability can change on the partner sites.",
+        color = Color(0xFF506458)
     )
-    offers.forEach { LinkRow(it.first, it.second, it.third) }
 }
 
 @Composable
@@ -719,7 +747,7 @@ private fun EventRow(event: CarEvent, isFavorite: Boolean, onFavorite: () -> Uni
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(event.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text("${event.venue} • ${event.city}", color = Color(0xFF506458), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(event.startsAt.format(longDate), color = RacingGreen, fontWeight = FontWeight.SemiBold)
+                Text(event.dateText, color = RacingGreen, fontWeight = FontWeight.SemiBold)
             }
             IconButton(onClick = onFavorite) {
                 Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = null, tint = if (isFavorite) Color(0xFF9E1B32) else RacingGreen)
@@ -736,7 +764,7 @@ private fun EventDetailDialog(event: CarEvent, isFavorite: Boolean, onDismiss: (
         title = { Text(event.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(event.startsAt.format(longDate))
+                Text(event.dateText)
                 Text(event.fullAddress)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(onClick = {}, label = { Text(event.type.label) })
@@ -840,11 +868,12 @@ private fun ProfileLine(label: String, value: String) {
 }
 
 private val shortDate = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+private val dateOnly = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 private val longDate = DateTimeFormatter.ofPattern("EEE, MMM d • h:mm a", Locale.US)
 
 private fun CarEvent.shareText(): String = buildString {
     append(title).append("\n")
-    append(startsAt.format(longDate)).append("\n")
+    append(dateText).append("\n")
     append(fullAddress)
     if (websiteUrl.isNotBlank()) append("\n").append(websiteUrl)
 }
@@ -868,15 +897,18 @@ private fun Context.share(text: String) {
 }
 
 private fun Context.addToCalendar(event: CarEvent) {
-    val zone = ZoneId.systemDefault()
+    // All-day calendar entries are expressed in UTC.
+    val zone: ZoneId = if (event.hasStartTime) ZoneId.of("America/New_York") else ZoneOffset.UTC
+    val endsAt = if (event.hasStartTime) event.startsAt.plusHours(2) else event.startsAt.plusDays(1)
     val start = event.startsAt.atZone(zone).toInstant().toEpochMilli()
-    val end = event.startsAt.plusHours(2).atZone(zone).toInstant().toEpochMilli()
+    val end = endsAt.atZone(zone).toInstant().toEpochMilli()
     val intent = Intent(Intent.ACTION_INSERT).apply {
         data = CalendarContract.Events.CONTENT_URI
         putExtra(CalendarContract.Events.TITLE, event.title)
         putExtra(CalendarContract.Events.EVENT_LOCATION, event.fullAddress)
         putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
         putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end)
+        putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, !event.hasStartTime)
         putExtra(CalendarContract.Events.DESCRIPTION, event.shareText())
     }
     try {
@@ -907,7 +939,7 @@ private fun qrBitmap(payload: String, size: Int): Bitmap {
     return bitmap
 }
 
-private object GoogleCalendarClient {
+internal object GoogleCalendarClient {
     suspend fun fetch(): List<CarEvent> = withContext(Dispatchers.IO) {
         val connection = URL(Links.calendarFeed).openConnection() as HttpURLConnection
         connection.connectTimeout = 12_000
@@ -918,43 +950,59 @@ private object GoogleCalendarClient {
         }
     }
 
-    private fun parseIcs(text: String): List<CarEvent> {
+    internal fun parseIcs(text: String): List<CarEvent> {
         val unfolded = text.replace(Regex("\\r?\\n[ \\t]"), "")
         val blocks = Regex("BEGIN:VEVENT(.*?)END:VEVENT", RegexOption.DOT_MATCHES_ALL).findAll(unfolded)
         return blocks.mapNotNull { match ->
             val fields = match.groupValues[1].lineSequence()
                 .mapNotNull { line ->
                     val idx = line.indexOf(':')
-                    if (idx < 0) null else line.substringBefore(';').takeIf { it.isNotBlank() }?.let { it to line.substring(idx + 1) }
+                    if (idx < 0) null else line.substring(0, idx).substringBefore(';').takeIf { it.isNotBlank() }?.let { it to line.substring(idx + 1) }
                 }
                 .toMap()
             val title = fields["SUMMARY"]?.cleanIcs() ?: return@mapNotNull null
-            val startRaw = fields["DTSTART"] ?: fields["DTSTART;TZID=America/New_York"] ?: return@mapNotNull null
+            val startRaw = fields["DTSTART"] ?: return@mapNotNull null
             val startsAt = parseIcsDate(startRaw) ?: return@mapNotNull null
             val location = fields["LOCATION"]?.cleanIcs().orEmpty()
             val parts = location.split(",").map { it.trim() }.filter { it.isNotBlank() }
             val city = parts.getOrNull(parts.lastIndex - 1) ?: parts.lastOrNull() ?: "Long Island"
+            val description = fields["DESCRIPTION"]?.cleanIcs().orEmpty()
             CarEvent(
                 id = UUID.nameUUIDFromBytes("${title}|${startsAt}|${location}".toByteArray()).toString(),
-                type = if (title.contains("cruise", true) || title.contains("meet", true) || title.contains("coffee", true)) EventType.CruiseNight else EventType.CarShow,
+                type = eventType(description, title),
                 title = title,
                 venue = parts.firstOrNull().orEmpty().ifBlank { "Long Island Car Show Event" },
                 city = city,
                 address = location,
                 startsAt = startsAt,
-                notes = fields["DESCRIPTION"]?.cleanIcs().orEmpty(),
+                notes = description,
                 websiteUrl = fields["URL"]?.cleanIcs().orEmpty().ifBlank { Links.calendarEmbed },
                 source = "Google Calendar"
             )
         }.toList()
     }
 
+    /** The calendar's `Type:` line decides; the title is only a fallback, since "Swap Meet" isn't a cruise night. */
+    private fun eventType(description: String, title: String): EventType {
+        val declared = Regex("^Type:\\s*(.+)$", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
+            .find(description)?.groupValues?.get(1).orEmpty()
+        return when {
+            declared.contains("cruise", true) -> EventType.CruiseNight
+            declared.contains("car show", true) -> EventType.CarShow
+            listOf("cruise", "meet", "coffee").any { title.contains(it, true) } -> EventType.CruiseNight
+            else -> EventType.CarShow
+        }
+    }
+
     private fun parseIcsDate(raw: String): LocalDateTime? {
         val value = raw.substringAfter(':', raw).trim()
         return runCatching {
             when {
-                value.length == 8 -> LocalDate.parse(value, DateTimeFormatter.BASIC_ISO_DATE).atTime(10, 0)
+                value.length == 8 -> LocalDate.parse(value, DateTimeFormatter.BASIC_ISO_DATE).atStartOfDay()
                 value.endsWith("Z") -> LocalDateTime.parse(value.removeSuffix("Z"), DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"))
+                    .atOffset(ZoneOffset.UTC)
+                    .atZoneSameInstant(ZoneId.of("America/New_York"))
+                    .toLocalDateTime()
                 else -> LocalDateTime.parse(value, DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"))
             }
         }.getOrNull()

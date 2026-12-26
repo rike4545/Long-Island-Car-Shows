@@ -23,6 +23,45 @@ struct LongIslandCarShowTests {
 
 }
 
+// MARK: — Deals
+
+@MainActor
+struct DealTests {
+
+    @Test func listsShorterThanOneIntervalShowNoDeals() {
+        #expect(DealPlacement.deals(after: Array(1...7), from: ["a", "b"], day: 0).isEmpty)
+        #expect(DealPlacement.deals(after: [Int](), from: ["a", "b"], day: 0).isEmpty)
+    }
+
+    @Test func dealsFollowEveryEighthEvent() {
+        let placed = DealPlacement.deals(after: Array(1...23), from: ["a", "b", "c"], day: 0)
+        #expect(placed == [8: "a", 16: "b"])
+    }
+
+    @Test func eachDealAppearsAtMostOnce() {
+        let placed = DealPlacement.deals(after: Array(1...100), from: ["a", "b"], day: 0)
+        #expect(placed == [8: "a", 16: "b"])
+    }
+
+    @Test func topDealRotatesDaily() {
+        let topDeals = (0..<4).map { day in
+            DealPlacement.deals(after: Array(1...8), from: ["a", "b", "c"], day: day)[8]
+        }
+        #expect(topDeals == ["a", "b", "c", "a"])
+    }
+
+    @Test func noDealsToShowIsSafe() {
+        #expect(DealPlacement.deals(after: Array(1...8), from: [String](), day: 3).isEmpty)
+    }
+
+    @Test func offersHaveUniqueIDsAndOnlyPaidOnesJoinTheEventsList() {
+        #expect(Set(PartnerOffer.all.map(\.id)).count == PartnerOffer.all.count)
+        #expect(!PartnerOffer.eventsList.contains { $0.id == "gasbuddy" })
+        #expect(PartnerOffer.eventsList.contains { $0.id == "comfrt" })
+        #expect(PartnerOffer.all.first { $0.id == "amazon" }?.disclosure == PartnerOffer.amazonDisclosure)
+    }
+}
+
 // MARK: — Calendar intake
 
 /// Fixtures below are copied verbatim from the public Long Island Car Show calendar

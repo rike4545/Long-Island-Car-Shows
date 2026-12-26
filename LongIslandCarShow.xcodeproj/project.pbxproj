@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		A1B2C3D4E5F607182930ABCF /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F607182930ABCD /* GoogleMobileAds */; };
 		A1B2C3D4E5F607182930ABD1 /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F607182930ABD0 /* GoogleUserMessagingPlatform */; };
+		F1A2B3C40000000000000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = F1A2B3C40000000000000002 /* FirebaseCore */; };
+		F1A2B3C40000000000000003 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = F1A2B3C40000000000000004 /* FirebaseAnalytics */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -116,6 +118,8 @@
 			files = (
 				A1B2C3D4E5F607182930ABCF /* GoogleMobileAds in Frameworks */,
 				A1B2C3D4E5F607182930ABD1 /* GoogleUserMessagingPlatform in Frameworks */,
+				F1A2B3C40000000000000001 /* FirebaseCore in Frameworks */,
+				F1A2B3C40000000000000003 /* FirebaseAnalytics in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -178,6 +182,8 @@
 			packageProductDependencies = (
 				A1B2C3D4E5F607182930ABCD /* GoogleMobileAds */,
 				A1B2C3D4E5F607182930ABD0 /* GoogleUserMessagingPlatform */,
+				F1A2B3C40000000000000002 /* FirebaseCore */,
+				F1A2B3C40000000000000004 /* FirebaseAnalytics */,
 			);
 			productName = LongIslandCarShow;
 			productReference = 93702F6E2F7762F700CC4D63 /* LongIslandCarShow.app */;
@@ -264,6 +270,7 @@
 			packageReferences = (
 				A1B2C3D4E5F607182930ABCE /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 				A1B2C3D4E5F607182930ABD2 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
+				F1A2B3C40000000000000005 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 93702F6F2F7762F700CC4D63 /* Products */;
@@ -372,6 +379,7 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = RT25WXR9M5;
@@ -437,6 +445,7 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COMPILATION_CACHE_ENABLE_CACHING = YES;
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = RT25WXR9M5;
@@ -474,8 +483,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/LongIslandCarShow-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Long Island Car Show";
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_CFBundleDisplayName = "LI Car Shows";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -514,8 +523,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Config/LongIslandCarShow-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Long Island Car Show";
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_CFBundleDisplayName = "LI Car Shows";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -684,6 +693,14 @@
 				minimumVersion = 3.1.0;
 			};
 		};
+		F1A2B3C40000000000000005 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.2.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -696,6 +713,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1B2C3D4E5F607182930ABD2 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */;
 			productName = GoogleUserMessagingPlatform;
+		};
+		F1A2B3C40000000000000002 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F1A2B3C40000000000000005 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		F1A2B3C40000000000000004 /* FirebaseAnalytics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F1A2B3C40000000000000005 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAnalytics;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
