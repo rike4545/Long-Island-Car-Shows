@@ -1,5 +1,6 @@
 import GoogleMobileAds
 import SwiftUI
+import Combine
 import UIKit
 
 enum NativeAdPlacement {
@@ -85,8 +86,14 @@ private struct NativeAdContentView: UIViewRepresentable {
         body.textColor = .secondaryLabel
         body.adjustsFontForContentSizeCategory = true
         let cta = UIButton(type: .system)
-        cta.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
-        cta.contentEdgeInsets = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+        var ctaConfiguration = UIButton.Configuration.plain()
+        ctaConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+        ctaConfiguration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = .preferredFont(forTextStyle: .subheadline)
+            return outgoing
+        }
+        cta.configuration = ctaConfiguration
         cta.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.14)
         cta.layer.cornerRadius = 9
         cta.isUserInteractionEnabled = false
@@ -111,7 +118,7 @@ private struct NativeAdContentView: UIViewRepresentable {
         (view.bodyView as? UILabel)?.isHidden = nativeAd.body == nil
         (view.iconView as? UIImageView)?.image = nativeAd.icon?.image
         (view.iconView as? UIImageView)?.isHidden = nativeAd.icon == nil
-        (view.callToActionView as? UIButton)?.setTitle(nativeAd.callToAction, for: .normal)
+        (view.callToActionView as? UIButton)?.configuration?.title = nativeAd.callToAction
         (view.callToActionView as? UIButton)?.isHidden = nativeAd.callToAction == nil
         view.nativeAd = nativeAd
     }

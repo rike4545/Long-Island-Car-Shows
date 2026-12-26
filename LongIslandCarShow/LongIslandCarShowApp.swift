@@ -6,6 +6,7 @@ import CoreText
 import EventKit
 import GoogleMobileAds
 import ImageIO
+import MapKit
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -1536,7 +1537,7 @@ enum GoogleCalendarParser {
             type: eventType(summary: summary, metadata: metadata),
             title: summary,
             date: startDate,
-            rainDate: metadata.first(of: "rain date", "rain dates").flatMap(parseRainDate),
+            rainDate: metadata.first(of: "rain date", "rain dates").flatMap { parseRainDate($0) },
             hours: metadata["hours"],
             venue: venue,
             address: place.street,
@@ -1545,7 +1546,7 @@ enum GoogleCalendarParser {
             zip: place.zip,
             contactName: metadata["contact name"] ?? "Long Island Car Show",
             contactEmail: metadata["contact email"] ?? "",
-            contactPhone: metadata.first(of: "contact phone", "organizer phone").map(digitsOnly) ?? "",
+            contactPhone: metadata.first(of: "contact phone", "organizer phone").map { digitsOnly($0) } ?? "",
             websiteURL: url,
             entryFee: metadata.first(of: "entry fee", "admission") ?? "",
             showCarFee: metadata["show car fee"] ?? "",
@@ -1865,7 +1866,7 @@ private struct EventDayWeatherService {
 
     /// The Census geocoder is precise and unmetered but only resolves real street
     /// addresses, and most listings give a venue and a town instead. Falling back to
-    /// CLGeocoder is what gets a forecast onto the great majority of events.
+    /// Apple's MapKit geocoder is what gets a forecast onto the great majority of events.
     private static func geocode(for event: Event) async throws -> (latitude: Double, longitude: Double) {
         if !event.address.isEmpty, let match = try? await censusGeocode(query: event.fullAddress) {
             return match
@@ -1888,8 +1889,8 @@ private struct EventDayWeatherService {
     }
 
     private static func appleGeocode(query: String) async throws -> (latitude: Double, longitude: Double) {
-        let placemarks = try await CLGeocoder().geocodeAddressString(query)
-        guard let coordinate = placemarks.first?.location?.coordinate else {
+        guard let request = MKGeocodingRequest(addressString: query),
+              let coordinate = try await request.mapItems.first?.location.coordinate else {
             throw WeatherLookupError.noGeocodeMatch
         }
         return (latitude: coordinate.latitude, longitude: coordinate.longitude)

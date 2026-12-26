@@ -1,6 +1,7 @@
 import AppTrackingTransparency
 import GoogleMobileAds
 import SwiftUI
+import Combine
 import UserMessagingPlatform
 
 /// Updates UMP consent at launch and gates paid ad requests on the current consent state.
@@ -40,7 +41,8 @@ final class AdConsentManager: ObservableObject {
         }
         guard !adsSDKStarted else { return }
         adsSDKStarted = true
-        MobileAds.shared.start(completionHandler: nil)
+        // Launch awaits consent before loading events, so don't make it wait for ad adapters too.
+        Task { await MobileAds.shared.start() }
     }
 
     func presentPrivacyOptions() async {

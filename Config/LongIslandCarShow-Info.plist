@@ -10,10 +10,6 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
-	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-9917450718827221~2530985406</string>
-	<key>NSUserTrackingUsageDescription</key>
-	<string>Allow tracking to help show relevant ads and measure ad performance. You can decline and still use Long Island Car Show.</string>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>
@@ -33,10 +29,14 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Long Island Car Show uses your camera so you can attach event photos when submitting or managing car show listings.</string>
+	<key>GADApplicationIdentifier</key>
+	<string>ca-app-pub-9917450718827221~2530985406</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Long Island Car Show uses your calendar so you can save event dates with one tap.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Long Island Car Show uses your camera so you can attach event photos when submitting or managing car show listings.</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>Allow tracking to help show relevant ads and measure ad performance. You can decline and still use Long Island Car Show.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>BarlowCondensed-Black.ttf</string>
