@@ -2522,7 +2522,7 @@ struct EventsHomeView: View {
                                 DeveloperPlacementCard().padding(.horizontal, horizontalPadding)
                             }
                         }
-                        .padding(.bottom, max(proxy.safeAreaInsets.bottom, 16) + 146)
+                        .padding(.bottom, max(proxy.safeAreaInsets.bottom, 16) + 164)
                     }
                     .contentMargins(.top, 0, for: .scrollContent)
                     .background {
@@ -4316,7 +4316,12 @@ struct SettingsAboutView: View {
                             Button {
                                 openURL(AppLinks.developmentSupport)
                             } label: {
-                                Label("Support App Development", systemImage: "heart.circle.fill")
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Label("Support App Development", systemImage: "heart.circle.fill")
+                                    Text("Opens a page of paid links. We may earn a reward if you use them.")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
 
                             NavigationLink {
@@ -4906,7 +4911,7 @@ struct PartnerOffersView: View {
                     Label(category.title, systemImage: category.systemImage)
                 } footer: {
                     if category == categories.last {
-                        Text("We may earn a reward if you use links marked Referral. \(PartnerOffer.amazonDisclosure) Offer terms, prices, and availability can change on the partner sites.")
+                        Text("We may earn a reward if you use links marked Paid link. \(PartnerOffer.amazonDisclosure) Offer terms, prices, and availability can change on the partner sites.")
                     }
                 }
             }
@@ -5080,7 +5085,7 @@ private struct PartnerOfferRow: View {
         }
 
         if offer.isReferral {
-            Pill(text: "Referral", systemImage: "link")
+            Pill(text: "Paid link", systemImage: "link")
         }
     }
 }

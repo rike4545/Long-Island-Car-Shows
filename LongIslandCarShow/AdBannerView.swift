@@ -15,8 +15,15 @@ struct AdBannerView: View {
 
     var body: some View {
         if consent.adsReady {
-            BannerRepresentable(isLoaded: $isLoaded)
-                .frame(width: AdSizeBanner.size.width, height: AdSizeBanner.size.height)
+            VStack(spacing: 4) {
+                if isLoaded {
+                    Text("Advertisement")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                BannerRepresentable(isLoaded: $isLoaded)
+                    .frame(width: AdSizeBanner.size.width, height: AdSizeBanner.size.height)
+            }
                 .frame(maxWidth: .infinity)
                 // The gap keeps taps meant for a tab off the ad.
                 .padding(.top, isLoaded ? 6 : 0)
