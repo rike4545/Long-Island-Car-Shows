@@ -5,7 +5,7 @@ import SwiftUI
 /// It takes no space until an ad has loaded.
 struct AdBannerView: View {
     #if DEBUG
-    static let adUnitID = "ca-app-pub-3940256099942544/2435281174"
+    static let adUnitID = "ca-app-pub-3940256099942544/2934735716"
     #else
     static let adUnitID = "ca-app-pub-9917450718827221/5845185475"
     #endif
