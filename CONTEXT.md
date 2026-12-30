@@ -4,9 +4,10 @@ Short working state for the next session (person or AI). Read this first (there 
 Keep it under ~40 lines. Update it at the end of every working session. This repo is public: keep this file technical — no credentials, business plans or private notes.
 
 ## Current focus
-- Long Island car show directory, iOS plus Android in `android/`. No ads in the iOS app yet.
+- Long Island car show directory, iOS plus Android in `android/`.
 
 ## Decisions locked
+- Native ads are back alongside the 320x50 banner (owner decision, December 30, 2026). They load right after consent, a card shows only once its ad is ready, and an unused ad is replaced after 55 minutes (`NativeAds.swift`).
 - Firebase Analytics on iOS (PR #10).
 - Display name, category, version match the App Store (PR #11).
 
@@ -26,10 +27,10 @@ cd android && ./gradlew testDebugUnitTest assembleDebug   # needs JDK 17 + Andro
 Expected: `** BUILD SUCCEEDED **` and `** TEST SUCCEEDED **`. UI tests are not part of this check — say so rather than implying they passed. Simulator ads are Google test ads; production serving needs a release-like device build checked with Ad Inspector. Expected: `BUILD SUCCESSFUL`.
 
 ## Open questions / deferred
-- Open PR #2 adds AdMob native ads — conflicts with banner-only; rework as a 320x50 banner.
+- PR #20 replaces PR #2 (AdMob native ads); the native ad preloading PR builds on #20.
 - Open PRs #6 (Aikido: Android backup off) and #8 (Gradle deps).
 
 ## Pick up here
-Rework PR #2 as banner-only; #6 is ready for the owner to review.
+Review PR #20 and the native ad PR on top of it; #6 is ready for the owner to review.
 
 _Last updated: 2026-12-06_
