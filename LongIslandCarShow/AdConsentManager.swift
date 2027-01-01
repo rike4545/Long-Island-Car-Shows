@@ -11,6 +11,8 @@ final class AdConsentManager: ObservableObject {
 
     @Published private(set) var canRequestAds = false
     @Published private(set) var privacyOptionsRequired = false
+    /// True once consent allows ads and the SDK has started, or has had 4 seconds to.
+    @Published private(set) var adsReady = false
 
     private var consentUpdateStarted = false
     private var adsSDKStarted = false
@@ -35,14 +37,35 @@ final class AdConsentManager: ObservableObject {
     }
 
     private func startAdsSDKIfAllowed() async {
-        guard canRequestAds else { return }
+        guard canRequestAds else {
+            adsReady = false
+            NativeAdStore.shared.accessChanged()
+            return
+        }
         if ATTrackingManager.trackingAuthorizationStatus == .notDetermined {
             _ = await ATTrackingManager.requestTrackingAuthorization()
         }
-        guard !adsSDKStarted else { return }
+        guard !adsSDKStarted else {
+            allowAds()
+            return
+        }
         adsSDKStarted = true
         // Launch awaits consent before loading events, so don't make it wait for ad adapters too.
-        Task { await MobileAds.shared.start() }
+        Task {
+            await MobileAds.shared.start()
+            allowAds()
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            allowAds()
+        }
+    }
+
+    /// Opens ads up once, and loads the first native ad before a screen needs it.
+    private func allowAds() {
+        guard canRequestAds, !adsReady else { return }
+        adsReady = true
+        NativeAdStore.shared.preload()
     }
 
     func presentPrivacyOptions() async {

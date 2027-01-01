@@ -2259,6 +2259,7 @@ struct RootTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             EventsHomeView()
+                .safeAreaInset(edge: .bottom, spacing: 0) { AdBannerView() }
                 .tag(AppTab.events)
                 .tabItem { Label("Events", systemImage: "car.2.fill") }
 
@@ -2499,6 +2500,8 @@ struct EventsHomeView: View {
                                     .buttonStyle(.plain)
                                     .padding(.horizontal, horizontalPadding)
                                     .accessibilityHint("Opens event details")
+                                    // The row above the ad claims it, so the ad is ready as you scroll.
+                                    .claimsNativeAd("events-\(index + 1)", when: (index + 1).isMultiple(of: 5) && index + 1 < filteredEvents.count)
                                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                         Button {
                                             store.toggleFavorite(event)
@@ -2508,7 +2511,7 @@ struct EventsHomeView: View {
                                         }
                                     }
                                     if (index + 1).isMultiple(of: 5), index + 1 < filteredEvents.count {
-                                        NativeAdCard(placement: .eventFeed).padding(.horizontal, horizontalPadding)
+                                        NativeAdCard(slot: "events-\(index + 1)").padding(.horizontal, horizontalPadding)
                                     }
 
                                     if let deal = dealsByEventID[event.id] {
@@ -2519,7 +2522,7 @@ struct EventsHomeView: View {
                                 DeveloperPlacementCard().padding(.horizontal, horizontalPadding)
                             }
                         }
-                        .padding(.bottom, max(proxy.safeAreaInsets.bottom, 16) + 80)
+                        .padding(.bottom, max(proxy.safeAreaInsets.bottom, 16) + 164)
                     }
                     .contentMargins(.top, 0, for: .scrollContent)
                     .background {
@@ -2830,8 +2833,10 @@ struct FavoritesView: View {
                                         EventRow(event: event, isFavorite: true)
                                     }
                                     .buttonStyle(.plain)
-                                    if (index + 1).isMultiple(of: 4), index + 1 < sortedFavorites.count {
-                                        NativeAdCard(placement: .favorites)
+                                    .claimsNativeAd("favorites-\(index + 1)", when: (index + 1).isMultiple(of: 4) && index + 1 < sortedFavorites.count)
+                                    if (index + 1).isMultiple(of: 4), index + 1 < sortedFavorites.count,
+                                       NativeAdStore.shared.isReady("favorites-\(index + 1)") {
+                                        NativeAdCard(slot: "favorites-\(index + 1)")
                                             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                                             .listRowBackground(Color.clear)
                                     }
@@ -3615,8 +3620,9 @@ struct EventDetailView: View {
                         detailHeader(isCompactLayout: isCompactLayout, cardPadding: cardPadding)
                         actionButtons(isCompactLayout: isCompactLayout, availableWidth: proxy.size.width)
                         infoCards
-                        NativeAdCard(placement: .eventDetails)
+                        NativeAdCard(slot: "details")
                     }
+                    .claimsNativeAd("details")
                     .padding(.horizontal, horizontalPadding)
                     .padding(.top, max(12, proxy.safeAreaInsets.top * 0.15))
                     .padding(.bottom, proxy.safeAreaInsets.bottom + 88)
@@ -4310,7 +4316,12 @@ struct SettingsAboutView: View {
                             Button {
                                 openURL(AppLinks.developmentSupport)
                             } label: {
-                                Label("Support App Development", systemImage: "heart.circle.fill")
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Label("Support App Development", systemImage: "heart.circle.fill")
+                                    Text("Opens a page of paid links. We may earn a reward if you use them.")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
 
                             NavigationLink {
@@ -4900,7 +4911,7 @@ struct PartnerOffersView: View {
                     Label(category.title, systemImage: category.systemImage)
                 } footer: {
                     if category == categories.last {
-                        Text("We may earn a reward if you use links marked Referral. \(PartnerOffer.amazonDisclosure) Offer terms, prices, and availability can change on the partner sites.")
+                        Text("We may earn a reward if you use links marked Paid link. \(PartnerOffer.amazonDisclosure) Offer terms, prices, and availability can change on the partner sites.")
                     }
                 }
             }
@@ -5074,7 +5085,7 @@ private struct PartnerOfferRow: View {
         }
 
         if offer.isReferral {
-            Pill(text: "Referral", systemImage: "link")
+            Pill(text: "Paid link", systemImage: "link")
         }
     }
 }
