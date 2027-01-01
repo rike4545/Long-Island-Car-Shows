@@ -4,7 +4,9 @@ import CoreImage.CIFilterBuiltins
 import CoreLocation
 import CoreText
 import EventKit
+import GoogleMobileAds
 import ImageIO
+import MapKit
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -1018,6 +1020,7 @@ struct LongIslandCarShowApp: App {
             // theme — the hue the user picked is always what they get.
             .tint(AppTheme.selectionTint(for: accentMode.color))
             .task {
+                await AdConsentManager.shared.updateConsent()
                 await store.bootstrap()
             }
             // Re-apply UIKit nav/tab bar branding whenever accent or appearance changes
@@ -1535,7 +1538,7 @@ enum GoogleCalendarParser {
             type: eventType(summary: summary, metadata: metadata),
             title: summary,
             date: startDate,
-            rainDate: metadata.first(of: "rain date", "rain dates").flatMap(parseRainDate),
+            rainDate: metadata.first(of: "rain date", "rain dates").flatMap { parseRainDate($0) },
             hours: metadata["hours"],
             venue: venue,
             address: place.street,
@@ -1544,7 +1547,7 @@ enum GoogleCalendarParser {
             zip: place.zip,
             contactName: metadata["contact name"] ?? "Long Island Car Show",
             contactEmail: metadata["contact email"] ?? "",
-            contactPhone: metadata.first(of: "contact phone", "organizer phone").map(digitsOnly) ?? "",
+            contactPhone: metadata.first(of: "contact phone", "organizer phone").map { digitsOnly($0) } ?? "",
             websiteURL: url,
             entryFee: metadata.first(of: "entry fee", "admission") ?? "",
             showCarFee: metadata["show car fee"] ?? "",
@@ -1864,7 +1867,7 @@ private struct EventDayWeatherService {
 
     /// The Census geocoder is precise and unmetered but only resolves real street
     /// addresses, and most listings give a venue and a town instead. Falling back to
-    /// CLGeocoder is what gets a forecast onto the great majority of events.
+    /// Apple's MapKit geocoder is what gets a forecast onto the great majority of events.
     private static func geocode(for event: Event) async throws -> (latitude: Double, longitude: Double) {
         if !event.address.isEmpty, let match = try? await censusGeocode(query: event.fullAddress) {
             return match
@@ -1887,8 +1890,8 @@ private struct EventDayWeatherService {
     }
 
     private static func appleGeocode(query: String) async throws -> (latitude: Double, longitude: Double) {
-        let placemarks = try await CLGeocoder().geocodeAddressString(query)
-        guard let coordinate = placemarks.first?.location?.coordinate else {
+        guard let request = MKGeocodingRequest(addressString: query),
+              let coordinate = try await request.mapItems.first?.location.coordinate else {
             throw WeatherLookupError.noGeocodeMatch
         }
         return (latitude: coordinate.latitude, longitude: coordinate.longitude)
@@ -2256,6 +2259,7 @@ struct RootTabView: View {
     var body: some View {
         TabView(selection: $selectedTab) {
             EventsHomeView()
+                .safeAreaInset(edge: .bottom, spacing: 0) { AdBannerView() }
                 .tag(AppTab.events)
                 .tabItem { Label("Events", systemImage: "car.2.fill") }
 
@@ -2489,13 +2493,15 @@ struct EventsHomeView: View {
                                 .padding(.horizontal, horizontalPadding)
                                 .padding(.top, 12)
                             } else {
-                                ForEach(filteredEvents) { event in
+                                ForEach(Array(filteredEvents.enumerated()), id: \.element.id) { index, event in
                                     NavigationLink(value: event) {
                                         EventRow(event: event, isFavorite: store.isFavorite(event))
                                     }
                                     .buttonStyle(.plain)
                                     .padding(.horizontal, horizontalPadding)
                                     .accessibilityHint("Opens event details")
+                                    // The row above the ad claims it, so the ad is ready as you scroll.
+                                    .claimsNativeAd("events-\(index + 1)", when: (index + 1).isMultiple(of: 5) && index + 1 < filteredEvents.count)
                                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                         Button {
                                             store.toggleFavorite(event)
@@ -2503,7 +2509,9 @@ struct EventsHomeView: View {
                                             Label(store.isFavorite(event) ? "Unsave" : "Save",
                                                   systemImage: store.isFavorite(event) ? "heart.slash" : "heart")
                                         }
-
+                                    }
+                                    if (index + 1).isMultiple(of: 5), index + 1 < filteredEvents.count {
+                                        NativeAdCard(slot: "events-\(index + 1)").padding(.horizontal, horizontalPadding)
                                     }
 
                                     if let deal = dealsByEventID[event.id] {
@@ -2511,9 +2519,10 @@ struct EventsHomeView: View {
                                             .padding(.horizontal, horizontalPadding)
                                     }
                                 }
+                                DeveloperPlacementCard().padding(.horizontal, horizontalPadding)
                             }
                         }
-                        .padding(.bottom, max(proxy.safeAreaInsets.bottom, 16) + 80)
+                        .padding(.bottom, max(proxy.safeAreaInsets.bottom, 16) + 164)
                     }
                     .contentMargins(.top, 0, for: .scrollContent)
                     .background {
@@ -2819,11 +2828,18 @@ struct FavoritesView: View {
                             )
                         } else {
                             Section("Saved Events") {
-                                ForEach(sortedFavorites) { event in
+                                ForEach(Array(sortedFavorites.enumerated()), id: \.element.id) { index, event in
                                     NavigationLink(value: event) {
                                         EventRow(event: event, isFavorite: true)
                                     }
                                     .buttonStyle(.plain)
+                                    .claimsNativeAd("favorites-\(index + 1)", when: (index + 1).isMultiple(of: 4) && index + 1 < sortedFavorites.count)
+                                    if (index + 1).isMultiple(of: 4), index + 1 < sortedFavorites.count,
+                                       NativeAdStore.shared.isReady("favorites-\(index + 1)") {
+                                        NativeAdCard(slot: "favorites-\(index + 1)")
+                                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                                            .listRowBackground(Color.clear)
+                                    }
                                 }
                             }
                         }
@@ -3604,7 +3620,9 @@ struct EventDetailView: View {
                         detailHeader(isCompactLayout: isCompactLayout, cardPadding: cardPadding)
                         actionButtons(isCompactLayout: isCompactLayout, availableWidth: proxy.size.width)
                         infoCards
+                        NativeAdCard(slot: "details")
                     }
+                    .claimsNativeAd("details")
                     .padding(.horizontal, horizontalPadding)
                     .padding(.top, max(12, proxy.safeAreaInsets.top * 0.15))
                     .padding(.bottom, proxy.safeAreaInsets.bottom + 88)
@@ -4064,6 +4082,7 @@ struct SettingsAboutView: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var noColorOnly
     @Environment(\.openURL) private var openURL
     @StateObject private var permissionsStore = DevicePermissionsStore()
+    @ObservedObject private var adConsentManager = AdConsentManager.shared
 
     private var appearanceMode: AppearanceMode {
         get { AppearanceMode(rawValue: appearanceModeRaw) ?? .system }
@@ -4297,7 +4316,12 @@ struct SettingsAboutView: View {
                             Button {
                                 openURL(AppLinks.developmentSupport)
                             } label: {
-                                Label("Support App Development", systemImage: "heart.circle.fill")
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Label("Support App Development", systemImage: "heart.circle.fill")
+                                    Text("Opens a page of paid links. We may earn a reward if you use them.")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
 
                             NavigationLink {
@@ -4351,6 +4375,16 @@ struct SettingsAboutView: View {
                             }
                         }
 
+                        Section("Privacy") {
+                            if adConsentManager.privacyOptionsRequired {
+                                Button {
+                                    Task { await adConsentManager.presentPrivacyOptions() }
+                                } label: {
+                                    Label("Privacy & Ad Choices", systemImage: "hand.raised.fill")
+                                }
+                            }
+                        }
+
                         Section("App Info") {
                             Label("Born and coded by hand on Long Island. Not endorsed or authorized any one club, organization or association. ", systemImage: "hammer.fill")
                                 .font(.subheadline.weight(.semibold))
@@ -4359,6 +4393,7 @@ struct SettingsAboutView: View {
                             Text("Visit longislandcarclubs.org for local clubs, upcoming events, and the current Long Island Car Club Council calendar.")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
+                            DeveloperPlacementCard().padding(.top, 8)
                         }
                     }
                     .listStyle(.insetGrouped)
@@ -4876,7 +4911,7 @@ struct PartnerOffersView: View {
                     Label(category.title, systemImage: category.systemImage)
                 } footer: {
                     if category == categories.last {
-                        Text("We may earn a reward if you use links marked Referral. \(PartnerOffer.amazonDisclosure) Offer terms, prices, and availability can change on the partner sites.")
+                        Text("We may earn a reward if you use links marked Paid link. \(PartnerOffer.amazonDisclosure) Offer terms, prices, and availability can change on the partner sites.")
                     }
                 }
             }
@@ -5050,7 +5085,7 @@ private struct PartnerOfferRow: View {
         }
 
         if offer.isReferral {
-            Pill(text: "Referral", systemImage: "link")
+            Pill(text: "Paid link", systemImage: "link")
         }
     }
 }

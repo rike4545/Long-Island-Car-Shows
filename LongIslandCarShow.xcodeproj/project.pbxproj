@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A1B2C3D4E5F607182930ABCF /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F607182930ABCD /* GoogleMobileAds */; };
+		A1B2C3D4E5F607182930ABD1 /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4E5F607182930ABD0 /* GoogleUserMessagingPlatform */; };
 		F1A2B3C40000000000000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = F1A2B3C40000000000000002 /* FirebaseCore */; };
 		F1A2B3C40000000000000003 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = F1A2B3C40000000000000004 /* FirebaseAnalytics */; };
 /* End PBXBuildFile section */
@@ -114,6 +116,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1B2C3D4E5F607182930ABCF /* GoogleMobileAds in Frameworks */,
+				A1B2C3D4E5F607182930ABD1 /* GoogleUserMessagingPlatform in Frameworks */,
 				F1A2B3C40000000000000001 /* FirebaseCore in Frameworks */,
 				F1A2B3C40000000000000003 /* FirebaseAnalytics in Frameworks */,
 			);
@@ -176,6 +180,8 @@
 			);
 			name = LongIslandCarShow;
 			packageProductDependencies = (
+				A1B2C3D4E5F607182930ABCD /* GoogleMobileAds */,
+				A1B2C3D4E5F607182930ABD0 /* GoogleUserMessagingPlatform */,
 				F1A2B3C40000000000000002 /* FirebaseCore */,
 				F1A2B3C40000000000000004 /* FirebaseAnalytics */,
 			);
@@ -262,6 +268,8 @@
 			mainGroup = 93702F652F7762F700CC4D63;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				A1B2C3D4E5F607182930ABCE /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
+				A1B2C3D4E5F607182930ABD2 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
 				F1A2B3C40000000000000005 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -470,7 +478,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 41;
 				DEVELOPMENT_TEAM = RT25WXR9M5;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -486,7 +494,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2026.10.28;
+				MARKETING_VERSION = 2026.12.26;
 				PRODUCT_BUNDLE_IDENTIFIER = Me.LongIslandCarShow;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -510,7 +518,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 41;
 				DEVELOPMENT_TEAM = RT25WXR9M5;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -526,7 +534,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2026.10.28;
+				MARKETING_VERSION = 2026.12.26;
 				PRODUCT_BUNDLE_IDENTIFIER = Me.LongIslandCarShow;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -669,6 +677,22 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		A1B2C3D4E5F607182930ABCE /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.11.0;
+			};
+		};
+		A1B2C3D4E5F607182930ABD2 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-user-messaging-platform.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.1.0;
+			};
+		};
 		F1A2B3C40000000000000005 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
@@ -680,6 +704,16 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		A1B2C3D4E5F607182930ABCD /* GoogleMobileAds */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F607182930ABCE /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
+			productName = GoogleMobileAds;
+		};
+		A1B2C3D4E5F607182930ABD0 /* GoogleUserMessagingPlatform */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4E5F607182930ABD2 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */;
+			productName = GoogleUserMessagingPlatform;
+		};
 		F1A2B3C40000000000000002 /* FirebaseCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = F1A2B3C40000000000000005 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
